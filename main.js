@@ -1,6 +1,6 @@
 // Start-up, navigation, Home page and sign-in screens.
 import { h, $, $$, raw, icon, btn, pill, toast, A, run, ask, field, readForm, sheet, closeAll, sheetOpen, link, setErr, countUp } from './ui.js';
-import { S, ls, all, get, put, can, may, isOwner, settings, profile, onChange, startDemo, startLive, auth, restoreBackup, Note } from './store.js';
+import { S, ls, all, get, put, can, may, isOwner, settings, profile, onChange, startDemo, startLive, auth, restoreBackup, finishHandover, clearing, Note } from './store.js';
 import { rs, inr, today, balance, fdate, addDays, addMonths, monthEnd, fyStart, monthLabel, ROLES, VERT, stamp, checkNo } from './core.js';
 import * as O from './ops.js';
 import { go, head, card, row, table, setFilter, clearFilter, byNew } from './common.js';
@@ -50,7 +50,14 @@ const shell = () => {
   <div class="shell"><header class="top"><button type="button" class="ib ham" data-a="menu" aria-label="Open the menu">${icon('menu')}</button>${brand()}<span class="date">${new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date())}</span><span class="sp"></span><button type="button" class="sync" data-a="sync" data-sync="alert"></button><button type="button" class="lookb" data-a="quickLook" aria-label="Look: theme, background and festival">${icon('palette')}<span>Look</span></button></header><div data-banner></div><div class="festbar" data-fest></div><main id="page" tabindex="-1"></main><footer class="foot">© 2026 Pranshu Layek. All rights reserved.</footer></div>
   <nav class="tabs" aria-label="Main">${tabBar()}</nav>`.s;
 };
+// The first moments of a new owner: his acceptance of the terms is saved, and the handover is completed.
+const newOwner = async () => {
+  if (S.mode !== 'live' || !isOwner()) return; const t = ls.get('termsOk'); if (t && get('requests', S.uid)) { ls.set('termsOk', null); await put('org', { ...(get('org', 'settings') || {}), id: 'settings', termsAt: t.at, termsV: t.v }, 'Changed', 'Terms accepted by the new owner').catch(() => ls.set('termsOk', t)); }
+  const old = await finishHandover(); if (old != null) toast(`Welcome. You are the owner now${old ? `, and the access of ${old} has ended` : ''}.`, { ms: 8000 });
+};
+A.goOnReset = () => auth.clearAll(clearing());
 const paint = () => {
+  newOwner(); const c = ls.get('cleared'); if (c) { ls.set('cleared', null); toast(c === 'back' ? 'The backup was restored.' : 'Everything was deleted. The app is empty now, like new.', { ms: 8000 }); }
   applyLook(); paintLogo(); syncLogo(); const fb = $('[data-fest]'), fk = festNow(); if (fb && fb.dataset.fest !== fk) { fb.dataset.fest = fk; fb.innerHTML = banner(fk).s || ''; }
   const [t, ic, tone] = syncText(); $$('[data-sync]').forEach(b => { b.innerHTML = h`${icon(ic)}<span>${t}</span>`.s; b.className = 'sync ' + tone; if (b.dataset.sync) b.hidden = !tone; }); $$('[data-syncline]').forEach(n => { n.textContent = S.mode === 'demo' ? 'Practice records stay on this device' : tone ? t : S.pending ? 'Sending your changes' : `Everything is up to date${S.synced ? ', ' + stamp(S.synced) : ''}`; });
   const b = $('[data-banner]'); if (b) b.innerHTML = S.mode === 'demo' ? h`<p class="demo"><b>PRACTICE MODE</b><span>Sample data only. Nothing here is a real record.</span>${S.me.id !== 'demo-owner' ? btn(`Viewing as ${S.me.name}. Return to owner`, 'asOwner', { kind: 'small' }) : ''}${btn('Leave', 'signOut', { kind: 'small' })}</p>`.s : S.syncError ? h`<p class="demo bad"><span>${S.syncError}</span></p>`.s : '';
@@ -81,7 +88,7 @@ const takeover = async () => {
   });
 };
 // The owner and the staff have their own side on the sign-in page. The account itself decides the access: the wrong side is refused.
-const WHO = { owner: ['Owner', 'crown', 'For the owner of the business.', 'Forgot password?', 'A new owner needs the one-time link from the present owner. It is sent on WhatsApp.'], staff: ['Staff', 'id-card', 'For people who work here.', 'First time here, or forgot password?', 'Sign up once. The owner then approves you, and the app opens.'] };
+const WHO = { owner: ['Owner', 'crown', 'For the owner of the business.', 'Forgot password?', 'Create the owner account. The present owner approves you once, and the app opens.'], staff: ['Staff', 'id-card', 'For people who work here.', 'First time here, or forgot password?', 'Sign up once. The owner then approves you, and the app opens.'] };
 let chosen = '', up = false, kept = {};
 const side = () => WHO[ls.get('who')] ? ls.get('who') : 'owner', keep = () => { $$('.gate form input').forEach(n => { if (n.name && !['password', 'checkbox'].includes(n.type)) kept[n.name] = n.value; }); };
 // links that the owner sends: #staff opens Sign in for staff, #join opens Sign up for staff
@@ -90,17 +97,17 @@ A.who = el => { keep(); ls.set('who', el.dataset.v); ls.set('sideNote', null); l
 A.inUp = el => { keep(); up = el.dataset.v === 'up'; ls.set('sideNote', null); login(); };
 const wrongSide = () => { const owner = isOwner(); chosen = ''; ls.set('who', owner ? 'owner' : 'staff'); ls.set('sideNote', { v: owner ? 'owner' : 'staff', at: Date.now() }); run(null, () => auth.signOut()); };
 const login = () => {
-  const who = side(), w = WHO[who], sn = ls.get('sideNote'), note = sn && Date.now() - sn.at < 90000 ? sn.v : '', CODE = /([0-9a-f]{48})\s*$/;
-  const F = !up ? [{ k: 'email', l: 'Email', t: 'email', req: true, w: 2, ac: 'username' }, { k: 'pass', l: 'Password', t: 'password', req: true, w: 2 }] : who === 'staff' ? account() : [{ k: 'link', l: 'Link from the present owner', req: true, w: 2, max: 400, ph: 'Paste the link here', check: v => CODE.test(v) ? '' : 'This is not a link for a new owner. Copy the complete link.' }];
-  gate(h`<h1>Welcome</h1><div class="segc inup" role="group" aria-label="Sign in or sign up">${[['in', 'Sign in'], ['up', 'Sign up']].map(([k, l]) => h`<button type="button" data-a="inUp" data-v="${k}" aria-pressed="${String(up === (k === 'up'))}">${l}</button>`)}</div><div class="who" role="group" aria-label="Who are you">${Object.entries(WHO).map(([k, x]) => h`<button type="button" data-a="who" data-v="${k}" aria-pressed="${String(k === who)}">${icon(x[1])}<b>${x[0]}</b></button>`)}</div><p class="hint" data-wl>${up ? w[4] : w[2]}</p>${note ? h`<p class="note" role="alert" data-wn>${note === 'owner' ? 'This is an owner account, so Owner is selected now. Please sign in again.' : 'This is a staff account, so Staff is selected now. Please sign in again.'}</p>` : ''}${S.syncError ? h`<p class="note bad">${S.syncError}</p>` : ''}<form class="form" novalidate>${F.map(f => field(f, kept[f.k]))}<div class="w2 fa"><button class="btn main wide" type="submit">${!up ? 'Sign in' : who === 'staff' ? 'Sign up' : 'Continue'}</button></div></form>${up ? '' : h`<button type="button" class="lnk" data-a="forgot" data-wf>${w[3]}</button>`}${practice()}`);
+  const who = side(), w = WHO[who], sn = ls.get('sideNote'), note = sn && Date.now() - sn.at < 90000 ? sn.v : '';
+  const F = !up ? [{ k: 'email', l: 'Email', t: 'email', req: true, w: 2, ac: 'username' }, { k: 'pass', l: 'Password', t: 'password', req: true, w: 2 }] : who === 'staff' ? account() : [...account(), { k: 'ok', l: 'I have read and accept the terms', t: 'check', req: true }];
+  gate(h`<h1>Welcome</h1><div class="segc inup" role="group" aria-label="Sign in or sign up">${[['in', 'Sign in'], ['up', 'Sign up']].map(([k, l]) => h`<button type="button" data-a="inUp" data-v="${k}" aria-pressed="${String(up === (k === 'up'))}">${l}</button>`)}</div><div class="who" role="group" aria-label="Who are you">${Object.entries(WHO).map(([k, x]) => h`<button type="button" data-a="who" data-v="${k}" aria-pressed="${String(k === who)}">${icon(x[1])}<b>${x[0]}</b></button>`)}</div><p class="hint" data-wl>${up ? w[4] : w[2]}</p>${note ? h`<p class="note" role="alert" data-wn>${note === 'owner' ? 'This is an owner account, so Owner is selected now. Please sign in again.' : 'This is a staff account, so Staff is selected now. Please sign in again.'}</p>` : ''}${S.syncError ? h`<p class="note bad">${S.syncError}</p>` : ''}${up && who === 'owner' ? accountForm(F) : h`<form class="form" novalidate>${F.map(f => field(f, kept[f.k]))}<div class="w2 fa"><button class="btn main wide" type="submit">${up ? 'Sign up' : 'Sign in'}</button></div></form>`}${up ? '' : h`<button type="button" class="lnk" data-a="forgot" data-wf>${w[3]}</button>`}${practice()}`);
   form(F, async v => {
-    ls.set('sideNote', null); if (up && who === 'owner') { newCode = v.link.match(CODE)[1]; kept = {}; shownState = ''; return render(); }
-    chosen = who; ls.set('who', who); try { if (up) { await auth.signUp({ name: v.name, email: v.email, pass: v.pass }); up = false; } else await auth.signIn(v.email, v.pass); kept = {}; } catch (e) { chosen = ''; throw e; }
+    ls.set('sideNote', null);
+    chosen = who; ls.set('who', who); $$('#toasts .bad').forEach(n => n.remove()); try { if (up) { if (who === 'owner') ls.set('termsOk', { at: Date.now(), v: TERMS_V }); await auth.signUp({ name: v.name, email: v.email, pass: v.pass, want: who }); up = false; } else await auth.signIn(v.email, v.pass); kept = {}; } catch (e) { chosen = ''; throw e; }
   });
 };
 A.forgot = async () => { const r = await ask({ title: 'Set or reset your password', text: 'Enter your email. If you have access, a link to set the password is sent to it.', ok: 'Send link', fields: [{ k: 'e', l: 'Email', t: 'email', req: true, w: 2, v: $('.gate [name=email]')?.value }] }); if (r) { await auth.resetMail(r.e); toast('If this email has access, the link is on its way. Please check the spam folder too.', { ms: 8000 }); } };
 const account = inn => [{ k: 'name', l: 'Your name', req: true, w: 2, max: 80 }, ...(inn ? [] : [{ k: 'email', l: 'Email', t: 'email', req: true, w: 2, ac: 'username' }, { k: 'pass', l: 'Password', t: 'password', ac: 'new-password', req: true, hint: 'At least 8 characters', check: v => v.length < 8 ? 'Use at least 8 characters.' : '' }, { k: 'again', l: 'Password again', t: 'password', ac: 'new-password', req: true, check: (v, r) => v === r.pass ? '' : 'The two passwords do not match.' }])];
-const accountForm = F => h`<form class="form" novalidate>${F.slice(0, -1).map(f => field(f))}<details class="w2 tb"><summary>Privacy, terms and licences</summary>${X.termsBody()}</details>${field(F.at(-1))}<div class="w2 fa"><button class="btn main wide" type="submit">Create account</button></div></form>`;
+const accountForm = F => h`<form class="form" novalidate>${F.slice(0, -1).map(f => field(f, kept[f.k]))}<details class="w2 tb"><summary>Privacy, terms and licences</summary>${X.termsBody()}</details>${field(F.at(-1))}<div class="w2 fa"><button class="btn main wide" type="submit">Create account</button></div></form>`;
 const setup = () => {
   const inn = !!S.email, F = [...account(inn), { k: 'file', l: 'Restore a backup (optional)', t: 'file', accept: '.json,application/json', w: 2, hint: 'Choose this only if you are moving from an earlier database' }, { k: 'ok', l: 'I have read and accept the terms', t: 'check', req: true }];
   gate(h`<h1>Create the owner account</h1><p class="lead">This is done once. After this, only people you add can sign in.</p>${inn ? h`<p class="note">Signed in as ${S.email}</p>` : ''}${accountForm(F)}${practice()}`);
@@ -115,8 +122,13 @@ const screens = {
   noconfig: () => gate(h`<h1>Connect the database</h1><p class="lead">The app is uploaded, but it is not connected to Firebase yet. Follow steps 1 to 5 in the README, then upload firebase-config.js again.</p>${practice()}`),
   noaccess: async () => {
     chosen = ''; const id = S.uid, why = S.why, out = btn('Sign out', 'signOut', { icon: 'log-out' }); if (why !== 'removed') gate(h`<div class="spin" role="status" aria-label="Loading"></div>`, 'load'); const q = why === 'removed' ? null : await auth.myRequest().catch(() => null); if (S.state !== 'noaccess' || S.uid !== id) return;
-    if (q && q.status !== 'no') return gate(h`<h1>Almost done</h1><p class="lead">Your request was sent to the owner. The app opens here by itself as soon as he approves you.</p><div class="checkno"><small>Tell the owner this number</small><b>${checkNo(id)}</b></div><p class="hint">${q.name}, ${S.email}</p><div class="btns">${out}</div>`);
+    if (q && q.status !== 'no') return gate(h`<h1>Almost done</h1><p class="lead">${q.want === 'owner' ? 'Your owner account is made. The present owner must approve it once. The app then opens here by itself.' : 'Your request was sent to the owner. The app opens here by itself as soon as he approves you.'}</p><div class="checkno"><small>Tell the ${q.want === 'owner' ? 'present owner' : 'owner'} this number</small><b>${checkNo(id)}</b></div><p class="hint">${q.name}, ${S.email}</p><div class="btns">${out}</div>`);
     gate(h`<h1>No access yet</h1><p class="lead">${q ? 'The owner did not approve this request. Please talk to him.' : why === 'removed' ? `The access of ${S.email} was removed by the owner.` : `You are signed in as ${S.email}, but you have no access yet. Ask the owner for it here.`}</p><p class="note">If the owner asks for your user code, send this: <b class="code">${id}</b></p><div class="btns">${!q && why !== 'removed' ? btn('Ask for access', 'askAccess', { kind: 'main', icon: 'send' }) : ''}${btn('Copy code', 'copyCode', { icon: 'copy' })}${out}</div>`);
+  },
+  clearing: () => {
+    const run = S.clear && !S.clear.err, wait = !run && !isOwner();
+    if (run || wait) return gate(h`<div class="spin" role="status" aria-label="Loading"></div><h1>${run ? 'Full reset is running' : 'Please wait'}</h1><p class="lead">${run ? 'Please keep this page open and stay online.' : 'The owner is clearing all entries. The app opens again by itself.'}</p>${run && S.clear.how !== 'done' ? h`<p class="hint"><b id="clrn">0</b> records deleted</p>` : ''}`);
+    gate(h`<h1>Finish the full reset</h1><p class="lead">${S.clear?.err || `${get('org', 'main')?.byName || 'An owner'} started a full reset. If it is still running on another device, please wait: this page opens by itself.`}</p><p class="hint">If it stopped, continue here. Nothing else can be done in the app until it is finished.</p><div class="btns">${btn('Continue the reset', 'goOnReset', { kind: 'danger', icon: 'trash-2' })}</div>`);
   },
   offline: () => gate(h`<h1>No connection</h1><p class="lead">The first sign-in on a device needs internet. Please check your connection and try again.</p>${btn('Try again', 'reload', { kind: 'main', icon: 'refresh-cw' })}${practice()}`)
 };
@@ -124,8 +136,9 @@ let shownState = '', shellKey = '', gone = '';
 const render = () => {
   let st = S.state; if (chosen && S.me) { if ((chosen === 'owner') !== isOwner()) return wrongSide(); chosen = ''; }
   if (st === 'ready' && isOwner() && S.mode === 'live' && get('org', 'main')?.restoring && !gone) st = 'unfinished';
+  if (st === 'ready' && clearing()) st = 'clearing';
   if (st === 'login' && newCode) st = 'takeover';
-  if (st !== 'ready') { const k = st + S.syncError + S.email + S.why; if (k !== shownState) { shownState = k; shellKey = ''; closeAll(); screens[st](); } paintLogo(); return; }
+  if (st !== 'ready') { const k = st + S.syncError + S.email + S.why + (st === 'clearing' ? !!S.clear + (S.clear?.err || '') : ''), n = $('#clrn'); if (n && S.clear) n.textContent = S.clear.n; if (k !== shownState) { shownState = k; shellKey = ''; closeAll(); screens[st](); } paintLogo(); return; }
   const k = S.me.id + S.me.role + JSON.stringify(S.me.perms) + S.me.name; if (k !== shellKey) { shellKey = k; shownState = 'ready'; shell(); paint(); route(); if (newCode) { dropCode(); ask({ title: 'This link is for the new owner', text: 'You are signed in on this device already. The new owner must open the link on his own phone or PC.', ok: 'OK', cancel: false }); } return; }
   paint(); current?.();
 };

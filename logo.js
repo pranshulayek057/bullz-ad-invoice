@@ -1,7 +1,7 @@
 // The company logo at the top of the app and on the sign-in page. It follows the logo in Company profile by itself.
 // A small copy is kept in brand/logo, because the sign-in page must read it before anyone signs in. It holds nothing but the picture.
 import { $$ } from './ui.js';
-import { S, get, put, can, profile, loadFile, ls } from './store.js';
+import { S, get, put, can, profile, loadFile, ls, clearing } from './store.js';
 export const place = () => matchMedia('(pointer:coarse)').matches ? 'App' : 'PC version';
 const current = () => { const b = get('brand', 'logo'); return S.mode === 'demo' ? b : b || ls.get('logo'); };
 export const paintLogo = () => {
@@ -25,6 +25,6 @@ const small = async url => {
 };
 let busy = false, failed = '';
 export const syncLogo = async () => {
-  if (busy || S.state !== 'ready' || !can('settings', 2) || (S.mode === 'live' && !navigator.onLine)) return; const want = profile().logoId || '', have = get('brand', 'logo')?.logoId || ''; if (want === have || want === failed && want) return;
+  if (busy || S.state !== 'ready' || !can('settings', 2) || (S.mode === 'live' && (!navigator.onLine || clearing() || get('org', 'main')?.restoring))) return; const want = profile().logoId || '', have = get('brand', 'logo')?.logoId || ''; if (want === have || want === failed && want) return;
   busy = true; try { let d = { data: '', ratio: 1, solid: false }; if (want) { const u = await loadFile(want); if (!u) return; d = await small(u); } await put('brand', { id: 'logo', logoId: want, ...d }, false); } catch (e) { failed = want; console.warn('logo', e); } finally { busy = false; }
 };

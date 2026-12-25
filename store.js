@@ -12,7 +12,7 @@ const OWN = ['staff', 'sattend', 'swork', 'sslips', 'spays', 'staffno'], LOGS = 
 const AREA = { quotes: 'quotes', invoices: 'invoices', credits: 'invoices', payments: 'payments', vendors: 'vendors', purchases: 'purchases', vpays: 'purchases', expenses: 'expenses', members: 'owner', handover: 'owner', requests: 'owner', ...Object.fromEntries(OWN.map(c => [c, 'owner'])) };
 const BIG = ['clients', 'quotes', 'invoices', 'credits', 'payments', 'vendors', 'purchases', 'vpays', 'expenses', 'sattend', 'swork', 'sslips', 'spays'];
 
-export const S = { mode: null, state: 'loading', me: null, email: '', data: {}, pending: 0, synced: null, syncError: '', why: '', online: navigator.onLine };
+export const S = { mode: null, state: 'loading', me: null, email: '', data: {}, pending: 0, synced: null, syncError: '', why: '', online: navigator.onLine, clear: null };
 const reset = () => COLS.forEach(c => S.data[c] = new Map());
 reset();
 let subs = [], queued = false, A = null;
@@ -81,6 +81,12 @@ export const wipe = async (list, each) => {
 // People who signed up and wait for the owner.
 export const waiting = () => all('requests').filter(r => r.status === 'new' && !get('members', r.id)).sort((a, b) => (a.made || '').localeCompare(b.made || ''));
 export const answer = (r, status) => A.batch([{ col: 'requests', id: r.id, data: stampMeta({ status }), patch: true }, ...(status === 'no' ? [auditOp('Refused', 'members', r.id, `Sign-up request of ${r.name}`)] : [])]);
+// After a new owner was approved with "my access ends": his own app ends the access of the owner who approved him. It tries again until it is done.
+let ending = false;
+export const finishHandover = async () => {
+  const r = S.mode === 'live' && isOwner() && navigator.onLine && get('requests', S.uid); if (ending || !r || r.status !== 'end') return null; ending = true;
+  try { const old = get('members', r.by); if (r.by !== S.uid && old?.active) await put('members', { ...old, active: false }, 'Access removed', old.name); await answer(r, 'yes'); return old?.name || ''; } catch (e) { console.warn('handover', e); return null; } finally { ending = false; }
+};
 // The one-time link for a new owner. Its code is never written to the history, because other users may read that.
 export const openLink = () => all('handover').find(l => !l.used && l.until > Date.now());
 export const endLinks = (log = true) => { const l = all('handover').filter(x => !x.used && x.until); return l.length ? A.batch([...l.map(x => ({ col: 'handover', id: x.id, data: stampMeta({ until: 0 }), patch: true })), ...(log ? [auditOp('Cancelled', 'members', 'handover', 'Link for a new owner')] : [])]) : null; };
@@ -135,6 +141,9 @@ export const checkBackup = (b, demo) => {
   if (!!b.demo !== demo) throw new Note(demo ? 'This is a backup of real records. It cannot be opened in practice mode.' : 'This backup holds practice data only. It cannot be used for real records.');
 };
 export const restoreBackup = b => A.restore(b);
+// A full reset that is running: on this device, or started by an owner on another one.
+export const clearing = () => S.mode === 'live' && (S.clear?.how || get('org', 'main')?.clearing) || '';
+export const recordCount = () => COLS.filter(c => !['org', 'members', 'counters', 'staffno', 'brand', 'handover', 'requests'].includes(c)).reduce((n, c) => n + [...S.data[c].values()].filter(x => !x.wiped).length, 0);
 
 // ---------- practice mode ----------
 const idb = () => new Promise((ok, no) => { const r = indexedDB.open(PREFIX + 'practice', 1); r.onupgradeneeded = () => r.result.createObjectStore('docs'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
@@ -190,12 +199,19 @@ export async function startLive(cfg) {
   const ref = (c, id) => F.doc(db, c, id);
   const enc = o => ({ ...o.data, [LOGS.includes(o.col) ? 'at' : 'upd']: F.serverTimestamp() });
   const writeOps = (w, ops) => ops.forEach(o => o.patch ? w.update(ref(o.col, o.id), enc(o)) : w.set(ref(o.col, o.id), { ...enc(o), id: o.id }));
-  let offs = [], permKey = '';
+  let offs = [], permKey = '', seen = null;
   const stop = () => { offs.forEach(f => f()); offs = []; };
   const wipeLocal = async () => { stop(); ls.clear('sync-'); ls.clear('draft-'); try { await F.terminate(db); await F.clearIndexedDbPersistence(db); } catch { } };
   const fail = e => { if (e.code !== 'permission-denied') { S.syncError = friendly(e); ping(); } };
-  const take = (col, snap) => {
-    snap.docChanges().forEach(c => { if (c.type !== 'removed') S.data[col].set(c.doc.id, { ...c.doc.data({ serverTimestamps: 'estimate' }), id: c.doc.id }); });
+  // After a full reset every device drops its own copy of the records and starts again.
+  const checkEpoch = async () => {
+    const m = S.data.org.get('main'); if (!m || m.clearing || S.clear) return; const e = m.epoch || 0, old = ls.get('epoch') || 0;
+    if ((seen !== null && seen !== e) || (seen === null && old !== e && ls.get(`sync-${S.uid}-clients`) !== null)) { S.clear = { how: 'done', n: 0 }; await dropCopy(e); location.reload(); return; }
+    seen = e; ls.set('epoch', e);
+  };
+  const dropCopy = async e => { await wipeLocal(); ls.set('epoch', e); ls.set('logo', null); ls.set('backup', null); };
+  const take = (col, snap, full) => {
+    snap.docChanges().forEach(c => { if (c.type === 'removed') { if (full) S.data[col].delete(c.doc.id); } else S.data[col].set(c.doc.id, { ...c.doc.data({ serverTimestamps: 'estimate' }), id: c.doc.id }); });
     if (!snap.metadata.fromCache) { S.synced = Date.now(); S.syncError = ''; }
     ping();
   };
@@ -212,7 +228,7 @@ export async function startLive(cfg) {
     let first = true;
     return new Promise(done => {
       offs.push(F.onSnapshot(q, s => {
-        take(col, s);
+        take(col, s, full); if (col === 'org' && !s.metadata.fromCache) checkEpoch();
         if (!s.metadata.fromCache && BIG.includes(col)) ls.set(key, S.data[col].size);
         if (first && (!s.metadata.fromCache || s.docs.length || !full || !navigator.onLine)) { first = false; done(); }
       }, e => { fail(e); done(); }));
@@ -257,6 +273,32 @@ export async function startLive(cfg) {
       for (let i = 0; i < ops.length;) { const w = F.writeBatch(db); let n = 0, heavy = 0; while (i < ops.length && n < 300 && heavy < 6) { w.set(ops[i][0], ops[i][1]); if (ops[i][2]) heavy++; n++; i++; } await w.commit(); }
       const w = F.writeBatch(db); w.update(ref('org', 'main'), { restoring: false, by: S.uid, byName: S.me.name, upd: F.serverTimestamp() }); await w.commit();
     },
+    // Full reset: deletes every record in the database. Only the access of this owner stays, and of the other users if "keep" was chosen.
+    // If it stops half-way, the app asks an owner to finish it. With a backup, the records of that file are put in at the end.
+    async clearAll(how, b) {
+      if (S.clear && !S.clear.err) return;
+      const main = d => { const w = F.writeBatch(db); w.update(ref('org', 'main'), { ...d, by: S.uid, byName: S.me.name, upd: F.serverTimestamp() }); return w.commit(); };
+      S.clear = { how, n: 0 }; ping();
+      try { await main({ clearing: how }); } catch (e) { S.clear = null; ping(); throw e; }
+      stop(); let size = 100;
+      const left = (c, d) => c === 'org' ? d.id !== 'main' : c !== 'members' || (d.id !== S.uid && (how === 'all' || !d.data().active || !!d.data().gone));
+      try {
+        for (let again = true; again;) {      // goes round until nothing is left, because another device may still have sent a change
+          again = false;
+          for (const c of ['files', ...COLS.filter(c => c !== 'org'), ...LOGS, 'org']) for (;;) {
+            const s = await F.getDocs(F.query(F.collection(db, c), F.limit(c === 'files' ? 5 : c === 'members' ? 500 : 100)));
+            if (s.metadata.fromCache) throw { code: 'unavailable' };
+            const l = s.docs.filter(d => left(c, d)).slice(0, size); if (!l.length) break;
+            const w = F.writeBatch(db); l.forEach(d => w.delete(ref(c, d.id)));
+            try { await w.commit(); } catch (e) { if (e.code !== 'permission-denied' || size === 5) throw e; size = 5; continue; }
+            S.clear.n += l.length; again = true; ping();
+          }
+        }
+        const e = Date.now(); await main({ clearing: '', epoch: e, restoring: !!b });
+        if (b) await A.restore(b).catch(x => console.error(x));      // if this fails, the app asks for the same file again
+        await dropCopy(e); ls.set('cleared', b ? 'back' : 'yes'); location.hash = ''; location.reload();
+      } catch (e) { S.clear.err = friendly(e); ping(); }
+    },
     signIn: (e, p) => F.signInWithEmailAndPassword(au, e.trim(), p),
     resetMail: e => F.sendPasswordResetEmail(au, e.trim()),
     async verify(p) { await F.reauthenticateWithCredential(au.currentUser, F.EmailAuthProvider.credential(au.currentUser.email, p)); },
@@ -276,14 +318,14 @@ export async function startLive(cfg) {
       await enter(u);
     },
     // Staff sign up by themselves. This makes the sign-in and a request, but gives no access until the owner approves it.
-    async signUp({ name, email, pass }) {
+    async signUp({ name, email, pass, want }) {
       creating = true; let u;
       try { u = (await F.createUserWithEmailAndPassword(au, email.trim(), pass)).user; }
       catch (e) { if (e.code === 'auth/email-already-in-use') throw new Note('This email is registered already. Please use Sign in. If you have no password yet, tap "First time here, or forgot password?" there.'); throw e; }
       finally { creating = false; }
-      S.uid = u.uid; try { await A.askAccess(name, u); } finally { await enter(u); }
+      S.uid = u.uid; try { await A.askAccess(name, want, u); } finally { await enter(u); }
     },
-    async askAccess(name, u = au.currentUser) { const b = F.writeBatch(db); b.set(ref('requests', u.uid), { id: u.uid, name, email: u.email, status: 'new', made: today(), by: u.uid, byName: name, upd: F.serverTimestamp() }); await b.commit(); },
+    async askAccess(name, want = 'staff', u = au.currentUser) { const b = F.writeBatch(db); b.set(ref('requests', u.uid), { id: u.uid, name, email: u.email, want, status: 'new', made: today(), by: u.uid, byName: name, upd: F.serverTimestamp() }); await b.commit(); },
     async myRequest() { const d = await F.getDocFromServer(ref('requests', S.uid)); return d.exists() ? d.data() : null; },
     // The new owner opens the link. The account and the end of the link are saved together, or not at all.
     async readLink(code) { const d = await F.getDocFromServer(ref('handover', code)); return d.exists() && !d.data().used && d.data().until > Date.now() ? d.data() : null; },
@@ -318,6 +360,7 @@ export async function startLive(cfg) {
     offs.push(F.onSnapshot(ref('members', u.uid), async s => {
       if (!s.exists()) {
         if (s.metadata.fromCache && navigator.onLine) return;
+        if (!s.metadata.fromCache && (permKey || ls.get('sync-perms'))) { permKey = ''; await wipeLocal(); ls.set('logo', null); location.reload(); return; }      // the access ended with a full reset
         S.why = ''; try { S.state = await exists() ? 'noaccess' : 'setup'; } catch { S.state = 'offline'; }
         S.me = null; ping(); return;
       }
@@ -333,7 +376,7 @@ export async function startLive(cfg) {
     if (creating) return;
     if (u) return enter(u);
     stop(); reset(); S.me = null;
-    F.getDoc(ref('brand', 'logo')).then(d => { if (d.exists() && !S.me) { const { logoId, data, ratio, solid } = d.data(); ls.set('logo', { logoId, data, ratio, solid }); ping(); } }).catch(() => { });
+    F.getDoc(ref('brand', 'logo')).then(d => { if (d.exists() && !S.me) { const { logoId, data, ratio, solid } = d.data(); ls.set('logo', { logoId, data, ratio, solid }); ping(); } else if (!d.exists()) { ls.set('logo', null); ping(); } }).catch(() => { });
     try { S.state = await exists() ? 'login' : 'setup'; } catch (e) { S.state = 'login'; S.syncError = e.code === 'permission-denied' ? 'The security rules are not published yet. See the README, step 4.' : 'The database could not be reached. Check your internet and open the page again. If this is a new setup, check steps 1 to 5 in the README.'; }
     ping();
   });

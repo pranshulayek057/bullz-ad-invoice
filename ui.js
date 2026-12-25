@@ -93,7 +93,7 @@ export const ask = o => new Promise(res => {
     foot: h`${o.cancel === false ? '' : h`<button type="button" class="btn ghost" data-no>${o.cancel || 'Cancel'}</button>`}<button type="button" class="btn ${o.danger ? 'danger' : 'main'}" data-yes>${o.ok || 'OK'}</button>`
   });
   const yes = $('[data-yes]', s.el);
-  const go = () => run(yes, async () => { if (o.fields) { val = readForm($('form', s.el), o.fields); if (!val) return; if (o.check) { const e = await o.check(val); if (e) { toast(e, { tone: 'bad', ms: 7000 }); val = false; return; } } } else val = true; s.close(); });
+  const go = () => run(yes, async () => { if (o.fields) { val = readForm($('form', s.el), o.fields); if (!val) return; $$('#toasts .bad').forEach(n => n.remove()); if (o.check) { const e = await o.check(val); if (e) { toast(e, { tone: 'bad', ms: 7000 }); val = false; return; } } } else val = true; s.close(); });
   yes.onclick = go; const no = $('[data-no]', s.el); if (no) no.onclick = () => { val = false; s.close(); };
   $('form', s.el)?.addEventListener('submit', e => { e.preventDefault(); go(); });
   if (!o.fields) setTimeout(() => yes.focus(), 40);

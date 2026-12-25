@@ -1,4 +1,4 @@
-# Bullz Ad Invoice v1.6.0
+# Bullz Ad Invoice v1.7.0
 
 Quotations, tax invoices, credit notes, payments, purchases, expenses, reports and staff records for Bullz Ad. It works in the browser on phone and PC, and can be installed as an app on both.
 
@@ -86,7 +86,8 @@ The values in `firebase-config.js` only identify the project. They are not secre
 | Change the theme, moving background or festival look | Look button in the header |
 | Check for a new version | Settings > Check for updates (PC) or Check for app update (phone) |
 | Lock this phone or PC | Settings > This device > Set a PIN |
-| Download all records | Settings > Backup |
+| Download all records | Settings > Backup and reset |
+| Clear everything and start again (owner only) | Settings > Backup and reset > Full reset |
 
 - Ask your accountant to confirm the **GST choices**, **SAC codes** and **GST rates**, and to check the first few documents.
 - For a billboard, the amount is **rate × duration × number of screens or slots**. For a part-month, enter the number of months to charge.
@@ -117,17 +118,32 @@ Roles are Owner, Manager, Accounts, Sales, View only and Custom. For each area, 
 
 ## Hand over the app to a new owner
 
-1. Open **Users > Hand over to a new owner > Make the link**. Choose whether your own access ends by itself or stays.
-2. Send the link on WhatsApp. It opens a fresh sign-up page, where the new owner creates his own account.
-3. The link works **once**, for **7 days**, and can be cancelled. Anyone who has it can become the owner, so send it only to that person.
+1. The new owner opens the app, chooses **Sign up > Owner** and fills in *Create the owner account* with his own email and password. His screen then shows a number.
+2. The present owner sees him on Home and in **Users**. If the number is the same, he taps **Approve** and chooses whether his own access ends by itself or stays.
+3. The app opens for the new owner by itself, with a fresh set-up box.
 
-A new owner can also choose **Sign up > Owner** on the sign-in page and paste the link there. Without a valid link nobody can become an owner. For a full handover, also add his Google account as an owner of the Firebase project (*Project settings > Users and permissions*), because whoever controls Firebase controls the records.
+Without the approval nobody can become an owner, because the web address is public. The database rules enforce this.
+
+**With a link instead of an approval:** open **Users > Hand over to a new owner > Make the link** and send it on WhatsApp. It opens the same form and works **once**, for **7 days**. Anyone who has it can become the owner, so send it only to that person.
+
+For a full handover, also add his Google account as an owner of the Firebase project (*Project settings > Users and permissions*), because whoever controls Firebase controls the records.
 
 ## Company logo
 
 Add or change the logo in **Settings > Company profile**. It is used on documents, at the top of the app and on the sign-in page. Empty margins are cut by itself, and a logo with a clear or white background is shown on a white tile. For the sign-in page, a small copy of the logo is readable without signing in. No other company detail is public.
 
 The icon on the home screen or taskbar is part of the app files (`icon-*.png`) and does not follow the logo. A finalised document keeps the logo it had on that day.
+
+## Full reset
+
+**Settings > Backup and reset > Full reset**, only for an owner. It really deletes every record from the database, on every device: documents, payments, clients, purchases, expenses, staff, company profile, settings, document numbers, history and Deleted items.
+
+- What stays: the owner's own sign-in, the record that the app has an owner, and the other users if you choose **Keep access**.
+- The app saves a backup file first, and asks for the word RESET and the password.
+- If it stops half-way, the app shows **Finish the full reset** to the owner and waits. The free Firebase plan allows 20,000 deletions a day, so a very large database can take more than one day.
+- **Restore a backup** on the same page puts the entries of a backup file back in.
+- The email sign-ins of removed users stay in *Firebase > Authentication*, without any access. You can delete them there.
+- The database rules allow deletion only while a reset is running.
 
 ## Delete and restore
 
@@ -172,6 +188,12 @@ After an update, Home shows a short list of what changed, **once to each user** 
 In **Auto**, a festival look starts 3 days before the festival and stops when its last day is over. The number of days is `LEAD` in `festive.js`. Festival dates that move each year are filled in the same file for India up to 2028. Where regions keep a festival on different days, both days are covered. Later years need a small update.
 
 If `firestore.rules` changed in a release, publish the new rules in Firebase **before** uploading the files.
+
+## What's new in 1.7.0
+
+- **Full reset** in Settings > Backup and reset, only for an owner: deletes all entries on every device. **Restore a backup** is on the same page.
+- **Sign up > Owner** opens the full form to create an owner account. No link is needed: the present owner approves the new owner once in Users.
+- **The database rules changed in this release.**
 
 ## What's new in 1.6.0
 

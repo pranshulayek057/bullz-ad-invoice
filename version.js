@@ -1,7 +1,5 @@
-self.APP_VERSION = '1.6.0';
+self.APP_VERSION = '1.7.0';
 self.APP_CHANGES = [
-  'The first page has Sign in and Sign up. New staff sign up by themselves, and the owner approves them in Users with one tap.',
-  'Users has a one-time link to hand over the app to a new owner.',
-  'Deleted items has Delete forever and Clear all, only for an owner.',
-  'The set-up box on Home can be skipped.'
+  'Sign up > Owner now opens the full form to create an owner account. The present owner approves the new owner once in Users.',
+  'Full reset in Settings > Backup and reset: the owner can delete all entries and start with an empty app. A backup can be restored there too.'
 ];
