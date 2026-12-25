@@ -8,7 +8,8 @@ import * as D from './docs.js';
 import * as M from './money.js';
 import * as X from './admin.js';
 import { reportsPage, reportPage } from './reports.js';
-import { startLock, startUpdates, installCard, setTheme, theme, pin } from './device.js';
+import { startLock, startUpdates, installCard, applyLook } from './device.js';
+import { banner } from './festive.js';
 import { TERMS_V } from './legal.js';
 import { seed } from './demo.js';
 
@@ -30,7 +31,7 @@ const homePage = root => {
     const follow = [...over.sort((a, b) => a.due.localeCompare(b.due)).slice(0, 6).map(i => h`<div class="row"><span class="rm"><a href="#/invoice/${i.id}"><b>${i.no}</b> ${i.client.name}</a><small>Payment was due on ${fdate(i.due)}</small></span><span class="r"><b>${rs(balance(i))}</b>${btn('Remind', 'remind', { kind: 'small', icon: 'bell', id: i.id })}</span></div>`), ...soon.slice(0, 5).map(q => row('#/quote/' + q.id, h`${q.no} <i>${q.client.name}</i>`, `Quotation expires on ${fdate(O.validTill(q))}`, rs(q.t.total))), ...irn.slice(0, 4).map(i => row('#/invoice/' + i.id, h`${i.no} <i>${i.client.name}</i>`, 'E-invoice details are not added', rs(i.t.total))), ...vdue.slice(0, 4).map(p => row('#/purchase/' + p.id, h`${p.vendor.name} <i>${p.billNo}</i>`, `Vendor bill to pay by ${fdate(p.due)}`, rs(O.owed(p)))), ...exp.slice(0, 5).map(x => h`<div class="row"><span class="rm"><a href="#/expense/${x.id}"><b>${x.cat}</b> ${x.payee}</a><small>Expense reminder for ${fdate(x.nextDue)}</small></span><span class="r">${btn('Record now', 'repeatExp', { kind: 'small', id: x.id })}</span></div>`)];
     const hour = +new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' }).format(new Date());
     root.innerHTML = h`${head(`${hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'}, ${(S.me?.name || '').split(' ')[0]}`, h`${can('quotes', 2) ? btn('New quotation', 'newQuote', { kind: 'main', icon: 'plus' }) : ''}${can('invoices', 2) ? btn('New invoice', 'newInvoice', { icon: 'plus' }) : ''}${can('payments', 2) ? btn('Receive payment', 'receiveClient', { icon: 'wallet' }) : ''}`)}
-      ${installCard()}
+      ${installCard()}${banner()}
       ${left.length && can('settings', 2) ? card('Before the first real document', h`<ol class="steps">${steps.map(([a, b, ok, l]) => h`<li class="${ok ? 'done' : ''}"><a href="${l}">${icon(ok ? 'circle-check' : 'chevron-right')}<span><b>${a}</b><small>${b}</small></span></a></li>`)}</ol>`) : ''}
       ${can('invoices') ? h`<a class="led" href="#/invoices" data-go="invoices:due"><span><small>Outstanding from clients</small><b data-led>${rs(due)}</b><em>${over.length ? `${over.length} overdue, ${rs(sum(over, balance))}` : due ? 'Nothing is overdue' : 'All invoices are settled'}</em></span></a>` : ''}
       <div class="bar"><h2>Overview</h2><div class="chips">${[['month', 'This month'], ['fy', 'This financial year']].map(([k, l]) => h`<button type="button" class="chip" data-a="period" data-v="${k}" aria-pressed="${String(period === k)}">${l}</button>`)}</div></div>
@@ -108,8 +109,13 @@ onChange(render);
 addEventListener('keydown', e => { if (!e.altKey || e.ctrlKey || e.metaKey || S.state !== 'ready' || sheetOpen()) return; const f = { KeyQ: () => can('quotes', 2) && A.newQuote({ dataset: {} }), KeyI: () => can('invoices', 2) && A.newInvoice(), KeyP: () => can('payments', 2) && A.receiveClient({ dataset: {} }), KeyC: () => go('#/clients') }[e.code]; if (f) { e.preventDefault(); run(null, async () => f()); } });
 addEventListener('unhandledrejection', e => console.error(e.reason));
 
-setTheme(theme()); startLock(); startUpdates();
-const cfg = self.FIREBASE_CONFIG || {};
+applyLook(); startLock(); startUpdates();
+const cfg = self.FIREBASE_CONFIG || {}, home = self.APP_HOME;
+// If the app has its own address, an older address only forwards to it.
+if (home && location.hostname.endsWith('.github.io') && !home.startsWith(location.origin)) location.replace(home + location.hash);
+else start();
+function start() {
 if (ls.get('practice')) startDemo(seed).catch(e => { console.error(e); ls.set('practice', null); toast('Practice mode could not start in this browser.', { tone: 'bad' }); S.state = cfg.apiKey ? 'login' : 'noconfig'; render(); });
 else if (!cfg.apiKey) { S.state = 'noconfig'; render(); }
 else { render(); startLive(cfg).catch(e => { console.error(e); S.state = 'offline'; render(); }); }
+}

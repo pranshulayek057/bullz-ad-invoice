@@ -1,5 +1,5 @@
 // Things that belong to this phone or PC only: PIN lock, install, theme and updates.
-import { h, $, sheet, toast, run, icon, btn, A, isDirty, ask, formSheet, sheetOpen } from './ui.js';
+import { h, $, sheet, toast, run, icon, btn, A, isDirty, saving, ask, formSheet, sheetOpen } from './ui.js';
 import { ls, S, auth, Note, ping } from './store.js';
 
 // ---------- PIN lock ----------
@@ -40,10 +40,19 @@ A.setPin = () => formSheet({
 });
 A.dropPin = async () => { const r = await ask({ title: 'Remove the PIN?', ok: 'Remove', danger: true, fields: [{ k: 'p', l: 'Current PIN', t: 'password', req: true, max: 6 }], check: v => tryPin(v.p) }); if (r) { ls.set('pin', null); toast('PIN removed.'); ping(); } };
 
-// ---------- theme ----------
-export const theme = () => ls.get('theme') || 'dark';
-export const setTheme = t => { ls.set('theme', t); document.documentElement.dataset.theme = t; $('meta[name=theme-color]')?.setAttribute('content', '#0e0e0f'); };
-A.theme = el => { document.documentElement.classList.add('fade'); setTheme(el.dataset.v || (theme() === 'dark' ? 'light' : 'dark')); setTimeout(() => document.documentElement.classList.remove('fade'), 350); ping(); };
+// ---------- look and feel ----------
+export const THEMES = [['dark', 'Black and orange'], ['light', 'Light'], ['blue', 'Royal Blue'], ['emerald', 'Emerald'], ['sunset', 'Sunset'], ['rose', 'Rose Gold']];
+export const BACKS = [['', 'Plain'], ['gradient', 'Soft gradient'], ['moving', 'Slow-moving colours'], ['fabric', 'Fabric pattern']];
+const SIDE = { dark: '#0a0a0b', light: '#0a0a0b', blue: '#070d1e', emerald: '#04110c', sunset: '#1a0a18', rose: '#33191d' };
+export const theme = () => { const t = ls.get('theme'); return THEMES.some(x => x[0] === t) ? t : 'dark'; };
+export const back = () => ls.get('back') || '';
+export const motionOn = () => ls.get('motion') !== false;
+const slow = (navigator.deviceMemory || 8) <= 2 || (navigator.hardwareConcurrency || 8) <= 2;        // slow phones get still backgrounds
+export const applyLook = () => {
+  const r = document.documentElement, b = back(); r.dataset.theme = theme(); b ? r.dataset.bg = b === 'moving' && (slow || !motionOn()) ? 'gradient' : b : delete r.dataset.bg; motionOn() ? delete r.dataset.motion : r.dataset.motion = 'off';
+  $('meta[name=theme-color]')?.setAttribute('content', SIDE[theme()]);
+};
+A.look = el => { const [k, v] = el.dataset.v.split(':'), r = document.documentElement; if (motionOn()) r.classList.add('fade'); ls.set(k, v === 'on' ? true : v === 'off' ? false : v); applyLook(); setTimeout(() => r.classList.remove('fade'), 350); ping(); };
 
 // ---------- install ----------
 // The install card is shown only in a browser tab, only when the app is not installed, and only once.
@@ -60,17 +69,31 @@ A.install = async () => { if (!bip) { toast(ios() ? 'In Safari, tap Share, then 
 A.installHide = () => { ls.set('installSeen', 1); toast('You can install it later from Settings > This device.'); ping(); };
 
 // ---------- updates ----------
+// Updates are compulsory. They install at once when nothing is being typed, and otherwise after a short countdown.
+const GRACE = 60, GRACE_FORM = 180;
 export const startUpdates = async () => {
   const v = self.APP_VERSION, old = ls.get('version');
   if (old !== v) { ls.set('version', v); if (old) setTimeout(() => sheet({ title: `Updated to version ${v}`, size: 'small', body: h`<p class="lead">The update installed by itself. What changed:</p><ul class="probs">${self.APP_CHANGES.map(c => h`<li>${c}</li>`)}</ul>`, foot: h`<button type="button" class="btn main" data-close>OK</button>` }), 900); }
   if (!('serviceWorker' in navigator)) return;
-  let had = !!navigator.serviceWorker.controller, due = false;
-  const apply = () => { if (due && !isDirty() && !sheetOpen() && !document.activeElement?.matches?.('input,textarea,select')) location.reload(); };
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!had) { had = true; return; } due = true; apply(); });
-  setInterval(apply, 3000);
+  let had = !!navigator.serviceWorker.controller, since = 0, limit = 0, typed = 0, checked = 0, going = false;
+  const typing = () => !!document.activeElement?.matches?.('input,textarea,select') && !locked, form = () => isDirty();
+  addEventListener('input', () => { typed = Date.now(); }, true);
+  const install = () => { if (going) return; going = true; setTimeout(() => location.reload(), 450); };       // the draft on screen is saved first
+  const step = () => {
+    if (!since || going || saving()) return;                                   // never in the middle of saving
+    const resting = !typing() || Date.now() - typed > 20000;
+    if (!form() && (document.hidden || locked || (!sheetOpen() && resting))) return install();
+    if (!limit) limit = Date.now() + (form() ? GRACE_FORM : GRACE) * 1000;
+    const left = Math.ceil((limit - Date.now()) / 1000); if (left <= 0) return install();
+    let bar = $('#upd'); if (!bar) { bar = document.createElement('div'); bar.id = 'upd'; bar.setAttribute('role', 'alert'); bar.innerHTML = h`<span></span><button type="button" class="btn small">Update now</button>`.s; $('button', bar).onclick = install; document.body.append(bar); }
+    $('span', bar).textContent = `A new version installs in ${left >= 60 ? Math.floor(left / 60) + ' min ' : ''}${left % 60} s. ${form() ? 'Please save this form now.' : 'Your draft is saved.'}`;
+  };
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!had) { had = true; return; } since ||= Date.now(); step(); });
+  setInterval(step, 1000);
   try {
-    const reg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }); const look = () => navigator.onLine && reg.update().catch(() => { });
-    look(); setInterval(look, 36e5); document.addEventListener('visibilitychange', () => { if (!document.hidden) look(); }); addEventListener('hashchange', apply);
+    const reg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
+    const look = force => { if (!navigator.onLine || (!force && Date.now() - checked < 60000)) return; checked = Date.now(); reg.update().catch(() => { }); };
+    look(true); setInterval(() => look(true), 6e5); addEventListener('online', () => look(true)); addEventListener('focus', () => look()); addEventListener('hashchange', () => look()); document.addEventListener('visibilitychange', () => { if (!document.hidden) look(); else step(); });
     navigator.serviceWorker.ready.then(r => r.active?.postMessage('repair'));
   } catch { }
 };

@@ -84,6 +84,7 @@ const totalBox = (d, extra = []) => {
 const bankBox = b => b ? { stack: [{ text: 'Bank details', color: OR, bold: true, fontSize: 8, margin: [0, 0, 0, 2] }, ...[['Account name', b.holder], ['Bank', [b.bank, b.branch].filter(Boolean).join(', ')], ['Account number', b.acno], ['IFSC', b.ifsc], ['UPI ID', b.upi]].filter(r => r[1]).map(([k, v]) => ({ text: [{ text: k + ': ', color: GR }, ...[].concat(T(v))], fontSize: 8.6 }))], margin: [0, 8, 0, 0] } : null;
 const block = (t, s) => s ? [{ text: t, color: OR, bold: true, fontSize: 8, margin: [0, 10, 0, 2] }, tx(s, { fontSize: 8.4, lineHeight: 1.18 })] : [];
 
+const greet = d => d.greet ? [{ text: d.greet, color: OR, bold: true, fontSize: 9, alignment: 'center', margin: [0, 14, 0, 0] }] : [];
 const makers = {
   async quote(q, o = {}) {
     const pro = o.proforma, vt = validTill(q);
@@ -91,7 +92,7 @@ const makers = {
       { columns: [{ width: '*', ...party(pro ? 'BILL TO' : 'QUOTATION FOR', q.client) }, { width: 205, ...kv([[pro ? 'Quotation no.' : 'Quotation no.', q.no || 'Draft'], ['Date', fdate(q.date)], ['Valid till', fdate(vt)], ['Place of supply', stateName(q.pos)]]) }], columnGap: 20 },
       ...(q.subject ? [{ text: ['Subject: ', ...[].concat(T(q.subject)).map(x => typeof x === 'string' ? { text: x, bold: true } : { ...x, bold: true })], margin: [0, 9, 0, 0] }] : []), { text: '', margin: [0, 9, 0, 0] }, itemTable(q),
       { unbreakable: true, margin: [0, 10, 0, 0], columnGap: 20, columns: [{ width: '*', stack: [{ text: 'Amount in words', color: OR, bold: true, fontSize: 8 }, { text: words(q.t.total), fontSize: 9 }, ...(q.rcm ? [{ text: 'GST is payable by the recipient under reverse charge.', fontSize: 8.5, margin: [0, 4, 0, 0] }] : []), ...[bankBox(q.bank)].filter(Boolean)] }, { width: 215, ...totalBox(q) }] },
-      ...await sign(q.co, q.notes, q.terms)], { no: q.no, mark: q.status === 'draft' ? 'DRAFT' : q.status === 'revised' ? 'REVISED' : '' });
+      ...await sign(q.co, q.notes, q.terms), ...greet(q)], { no: q.no, mark: q.status === 'draft' ? 'DRAFT' : q.status === 'revised' ? 'REVISED' : '' });
   },
   proforma: q => makers.quote(q, { proforma: true }),
   async invoice(i) {
@@ -102,7 +103,7 @@ const makers = {
       ...(irn ? [{ margin: [0, 8, 0, 0], columnGap: 12, columns: [{ width: '*', stack: [{ text: 'E-invoice', color: OR, bold: true, fontSize: 8 }, { text: 'IRN: ' + irn.irn.replace(/(.{32})/g, '$1 '), fontSize: 8 }, { text: `Ack. no.: ${irn.ack || '-'}     Ack. date: ${fdate(irn.date) || '-'}`, fontSize: 8 }] }, ...(irn.qr ? [{ width: 'auto', qr: irn.qr, fit: 96, eccLevel: 'L' }] : [])] }] : []),
       ...(i.subject ? [{ text: ['Subject: ', ...[].concat(T(i.subject)).map(x => typeof x === 'string' ? { text: x, bold: true } : { ...x, bold: true })], margin: [0, 9, 0, 0] }] : []), { text: '', margin: [0, 9, 0, 0] }, itemTable(i),
       { unbreakable: true, margin: [0, 10, 0, 0], columnGap: 20, columns: [{ width: '*', stack: [{ text: 'Amount in words', color: OR, bold: true, fontSize: 8 }, { text: words(i.t.total), fontSize: 9 }, ...(i.rcm ? [{ text: `GST of ₹ ${inr(i.t.tax)} is payable by the recipient under reverse charge.`, fontSize: 8.5, margin: [0, 4, 0, 0] }] : []), ...(qd ? [{ text: `Quoted amount ₹ ${inr(qd.total)} (${qd.no}).  Additional discount ₹ ${inr(qd.disc)}.  Final amount ₹ ${inr(i.t.total)}.`, fontSize: 8.5, margin: [0, 5, 0, 0] }] : []), { columnGap: 10, columns: [{ width: '*', stack: [bankBox(i.bank) || ''] }, ...(uri ? [{ width: 76, stack: [{ qr: uri, fit: 72, eccLevel: 'M', margin: [0, 8, 0, 2] }, { text: 'Scan to pay by UPI', fontSize: 6.8, color: GR }] }] : [])] }] }, { width: 215, ...totalBox(i, extra) }] },
-      { ...taxTable(i), unbreakable: i.groups.length < 15 }, ...await sign(i.co, i.notes, i.terms)], { no: i.no, mark: i.status === 'draft' ? 'DRAFT' : i.status === 'cancelled' ? 'CANCELLED' : '' });
+      { ...taxTable(i), unbreakable: i.groups.length < 15 }, ...await sign(i.co, i.notes, i.terms), ...greet(i)], { no: i.no, mark: i.status === 'draft' ? 'DRAFT' : i.status === 'cancelled' ? 'CANCELLED' : '' });
   },
   async credit(c) {
     return shell(c.co, 'CREDIT NOTE', '', [

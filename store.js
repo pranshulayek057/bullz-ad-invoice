@@ -63,6 +63,10 @@ export async function put(col, obj, act, txt, extra = []) {
   const ops = [...extra, { col, id: obj.id, data }, auditOp(act || (old ? 'Changed' : 'Added'), col, obj.id, txt || data.name || data.no || '', old && data.status !== 'draft' ? diff(old, data) : [])];
   await A.batch(ops); return get(col, obj.id);
 }
+// Saves many new records, a few at a time.
+export async function putMany(col, list, act, each) {
+  for (let i = 0; i < list.length; i += 8) { const part = list.slice(i, i + 8); await A.batch(part.flatMap(o => [{ col, id: o.id, data: stampMeta({ ...clone(o), made: today() }) }, auditOp(act, col, o.id, o.name)])); each?.(Math.min(i + 8, list.length)); }
+}
 // Runs an official step (numbering, billing, payments). Needs internet. All of it is saved, or none of it.
 export async function tx(fn) {
   if (S.mode === 'live' && !navigator.onLine) throw new Note('Internet is needed for this step, so that every official number stays unique. Your draft is safe on this device.');

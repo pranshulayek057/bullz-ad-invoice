@@ -44,6 +44,8 @@ export const toast = (msg, o = {}) => {
 const stack = [];
 export const sheetOpen = () => stack.length > 0;
 export const isDirty = () => stack.some(s => s.dirty);
+// True only while something is really being saved, not while a window is waiting for the person.
+export const saving = () => !!(stack.length ? $('.busy', stack.at(-1).el) : $('.busy'));
 export const sheet = o => {
   const el = document.createElement('div'), back = document.activeElement;
   el.className = 'veil'; el.innerHTML = h`<section class="sheet ${o.size || ''}" role="dialog" aria-modal="true" aria-label="${o.title}"><header><h2>${o.title}</h2><button type="button" class="ib" data-close aria-label="Close">${icon('x')}</button></header><div class="sb">${o.body}</div>${o.foot ? h`<footer>${o.foot}</footer>` : ''}</section>`.s;
@@ -158,7 +160,7 @@ export const shrink = async (file, max = 1600, png = false, q = .82) => {
   } finally { URL.revokeObjectURL(url); }
 };
 export const countUp = (el, to, fmt) => {
-  if (matchMedia('(prefers-reduced-motion:reduce)').matches || !to) { el.textContent = fmt(to); return; }
+  if (document.documentElement.dataset.motion === 'off' || matchMedia('(prefers-reduced-motion:reduce)').matches || !to) { el.textContent = fmt(to); return; }
   const t0 = performance.now(), step = n => { const p = Math.min(1, (n - t0) / 600); el.textContent = fmt(p < 1 ? Math.round(to * (1 - (1 - p) ** 3) / 100) * 100 : to); if (p < 1 && el.isConnected) requestAnimationFrame(step); };
   requestAnimationFrame(step);
 };

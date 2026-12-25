@@ -1,4 +1,4 @@
-# Bullz Ad Invoice v1.0.0
+# Bullz Ad Invoice v1.1.0
 
 Quotations, tax invoices, credit notes, payments, purchases, expenses and reports for Bullz Ad. It works in the browser on phone and PC, and can be installed as an app on both.
 
@@ -31,6 +31,10 @@ Quotations, tax invoices, credit notes, payments, purchases, expenses and report
   <img src="./screen-pc-users.png" alt="Users page showing what each role can do" width="470">
 </p>
 
+**Six themes, chosen on each device**
+
+![Black and orange, Light, Royal Blue, Emerald, Sunset and Rose Gold themes](./screen-themes.png)
+
 ## Set up (once, about 8 steps)
 
 `firebase-config.js` in this copy is already filled for the Firebase project `bullz-ad-invoice`. Steps 1 to 6 are needed only to connect a different project.
@@ -60,6 +64,8 @@ The values in `firebase-config.js` only identify the project. They are not secre
 | Correct an invoice | Open it > More > Cancel and make a corrected copy, or Credit note |
 | Record a payment, TDS or advance | Payments > Receive payment |
 | Add a staff member | Settings > Users > Add user |
+| Bring clients or services from Excel | Clients or Services > Import |
+| Change the theme on this device | Settings > Look and feel |
 | Lock this phone or PC | Settings > This device > Set a PIN |
 | Download all records | Settings > Backup |
 
@@ -88,9 +94,21 @@ The practical limit is Firebase's free plan: 50,000 record reads and 20,000 writ
 
 ## Updating
 
-Change the version in `version.js`, write what changed there, change the title of this README, and upload the files again. Do **not** overwrite `firebase-config.js` with an empty one. Every device updates by itself and then shows what changed.
+Updates are compulsory. Every open device checks for a new version when it opens, when it comes back to the screen, and every 10 minutes. The update installs at once if nothing is being typed. Otherwise a countdown is shown: 1 minute for a quotation or invoice draft, which is saved first, and 3 minutes for an unsaved form. A device that is closed or offline updates the next time it opens with internet.
 
-## What's new in 1.0.0
+To release an update, change the version and the list of changes in `version.js`, change the title of this README, and upload the files again. Do **not** overwrite `firebase-config.js` with an empty one.
+
+Festival dates that move each year are filled in `festive.js` up to 2028. Eid can shift by a day. Later years need a small update.
+
+## What's new in 1.1.0
+
+- Compulsory updates that install by themselves, with a countdown if someone is typing.
+- Themes: Royal Blue, Emerald, Sunset and Rose Gold, along with Black and orange and Light. Backgrounds: plain, soft gradient, slow-moving colours and fabric pattern.
+- Festive looks on the Home page for New Year, Saraswati Puja, Holi, Eid, Independence Day, Durga Puja, Diwali and Christmas, with on/off switches for festive looks and motion.
+- Optional greeting line on quotations and invoices dated on festival days (Settings > Documents and lists).
+- Import clients, vendors and services from Excel or CSV.
+
+## What was new in 1.0.0
 
 First release.
 

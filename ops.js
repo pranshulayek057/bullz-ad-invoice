@@ -1,5 +1,6 @@
 // Business steps. Every official step runs as one transaction: all of it is saved, or none of it.
 import { span, addMonths, addDays, calc, taxOf, docNo, today, uid, clone, gstinError, balance, rs, milliStr, SERIES, STATES, fdate, mulDiv } from './core.js';
+import { greeting } from './festive.js';
 import { get, all, profile, settings, tx, put, Note } from './store.js';
 
 const sum = (a, f = x => x) => a.reduce((n, x) => n + (f(x) || 0), 0);
@@ -36,7 +37,7 @@ export const check = (kind, d) => {
   return e;
 };
 const freeze = d => {
-  const c = get('clients', d.clientId) || d.client, ro = settings().roundOff === 'yes', x = { ...clone(d), co: coSnap(), client: partySnap(c), bank: bankSnap(d.bankId), ro }, r = totals(x);
+  const c = get('clients', d.clientId) || d.client, ro = settings().roundOff === 'yes', x = { ...clone(d), co: coSnap(), client: partySnap(c), bank: bankSnap(d.bankId), ro, greet: settings().festGreet ? greeting(d.date) : '' }, r = totals(x);
   x.lines = x.lines.map((l, i) => { const v = r.lines[i]; return { ...l, v: { gross: v.gross, disc: v.disc, share: v.share, taxable: v.taxable, cgst: v.cgst, sgst: v.sgst, igst: v.igst, tax: v.tax, total: v.total } }; });
   x.t = r.t; x.groups = r.groups; x.intra = x.pos === x.co.state; return x;
 };

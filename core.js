@@ -159,7 +159,7 @@ export const DEFAULTS = {
   prefix: {}, units: ['MONTH', 'DAY', 'ITEM', 'PACKAGE'], gstRates: [0, 500, 1800, 4000],
   modes: ['Bank transfer', 'UPI', 'Cheque', 'Cash', 'Card'],
   cats: ['Electricity', 'Internet', 'Office', 'Software', 'Equipment', 'Maintenance', 'Travel', 'Marketing', 'Salaries', 'Rent', 'Other'],
-  validDays: '', dueDays: '', doohPos: '', einv: '', roundOff: '', showQuoted: true,
+  validDays: '', dueDays: '', doohPos: '', einv: '', roundOff: '', showQuoted: true, festGreet: false,
   msg: {
     quote: 'Dear {client},\nPlease find attached quotation {number} dated {date} for {amount}.\nThank you,\n{company}',
     invoice: 'Dear {client},\nPlease find attached invoice {number} dated {date} for {amount}.\nBalance due: {balance}\nThank you,\n{company}',
