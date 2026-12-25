@@ -1,29 +1,34 @@
 // Pieces shared by the pages: lists, pickers and the forms for clients, services, screens and vendors.
-import { h, $, $$, icon, btn, pill, sheet, formSheet, field, pick, toast, A, ask, empty, run, setErr, menu } from './ui.js';
+import { h, $, $$, raw, icon, btn, pill, sheet, formSheet, field, pick, toast, A, ask, empty, run, setErr, menu } from './ui.js';
 import { all, live, get, put, can, may, isOwner, settings, profile, history, Note, S, ls, saveFile, loadFile } from './store.js';
 import { pin, tryPin } from './device.js';
+import { slides } from './insight.js';
+import { hintRows } from './touch.js';
 import { stateOpts, stateName, gstinError, panError, uid, bpsStr, rs, today, stamp, STATES, fdate, VERT } from './core.js';
 export const go = to => new Promise(r => { if (location.hash === to) return r(); addEventListener('hashchange', () => r(), { once: true }); location.hash = to; });
 export const head = (title, actions, o = {}) => h`<div class="ph">${o.back ? h`<a class="ib back" href="${o.back}" aria-label="Back">${icon('arrow-left')}</a>` : ''}<div class="pt"><h1>${title}</h1>${o.sub ? h`<p>${o.sub}</p>` : ''}</div>${o.pill ? pill(...o.pill) : ''}<div class="pa">${actions}</div></div>`;
 export const facts = rows => h`<dl class="facts">${rows.filter(r => r && r[1] != null && r[1] !== '' && r[1] !== false).map(([k, v]) => h`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>`;
 export const card = (title, body, right) => h`<section class="card">${title ? h`<header><h2>${title}</h2>${right || ''}</header>` : ''}${body}</section>`;
 export const table = (cols, rows, o = {}) => h`<div class="tw"><table class="${o.cls || ''}"><thead><tr>${cols.map(c => h`<th class="${c[1] || ''}">${c[0]}</th>`)}</tr></thead><tbody>${rows.map(r => h`<tr>${r.map((v, i) => h`<td class="${cols[i][1] || ''}" data-l="${cols[i][0]}">${v}</td>`)}</tr>`)}</tbody>${o.foot ? h`<tfoot><tr>${o.foot.map((v, i) => h`<td class="${cols[i][1] || ''}">${v}</td>`)}</tr></tfoot>` : ''}</table></div>`;
-export const row = (href, a, sub, right, p, ic) => h`<a class="row" href="${href}">${ic ? h`<span class="ric">${icon(ic)}</span>` : ''}<span class="rm"><b>${a}</b><small>${sub}</small></span><span class="r">${right ? h`<b>${right}</b>` : ''}${p ? pill(...p) : ''}</span></a>`;
-const mem = {};
+// k: section colour of the icon. acts: [label, action, id, icon, tone, link] shown when the row is pulled to the left on a phone.
+export const slideRow = (r, acts) => { const l = (acts || []).filter(Boolean); return l.length ? h`<div class="swr"><div class="swa">${l.map(([t, a, id, ic, tone, to]) => to ? h`<a class="${tone || ''}" href="${to}">${icon(ic)}<span>${t}</span></a>` : h`<button type="button" class="${tone || ''}" data-a="${a}" data-id="${id}">${icon(ic)}<span>${t}</span></button>`)}</div>${r}</div>` : r; };
+export const row = (href, a, sub, right, p, ic, k, acts) => slideRow(h`<a class="row" href="${href}">${ic ? h`<span class="ti k-${k || 'home'}">${icon(ic)}</span>` : ''}<span class="rm"><b>${a}</b><small>${sub}</small></span><span class="r">${right ? h`<b>${right}</b>` : ''}${p ? pill(...p) : ''}</span></a>`, acts);
+const mem = {}, out = v => v?.s ?? v ?? '';
 export const setFilter = (key, f) => { (mem[key] ||= { q: '', f: '', n: 60 }).f = f; };
 export const clearFilter = key => { delete mem[key]; };
 // List page with search and filters. o: {key,title,actions,items(),find(x),chips:[[v,label,test]],row(x),none:[title,text,action],ph,top}
 export const listPage = (root, o) => {
-  const m = mem[o.key] ||= { q: '', f: '', n: 60 };
-  root.innerHTML = h`${head(o.title, o.actions, { sub: o.sub, back: o.back })}${o.top || ''}<div class="tools"><label class="search">${icon('search')}<input type="search" value="${m.q}" placeholder="${o.ph || 'Search'}" aria-label="Search ${o.title}"></label>${o.chips ? h`<div class="chips" role="group" aria-label="Filter">${[['', 'All'], ...o.chips].map(([v, l]) => h`<button type="button" class="chip" data-chip="${v}" aria-pressed="${String(m.f === v)}">${l}</button>`)}</div>` : ''}</div><div class="list" data-r></div>`.s;
+  const m = mem[o.key] ||= { q: '', f: '', n: 60 }, press = () => $$('[data-chip]', root).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.chip === m.f)));
+  root.innerHTML = h`${head(o.title, o.actions, { sub: o.sub, back: o.back })}${o.top ? raw('<div data-top></div>') : ''}<div class="tools"><label class="search">${icon('search')}<input type="search" value="${m.q}" placeholder="${o.ph || 'Search'}" aria-label="Search ${o.title}"></label>${o.chips ? h`<div class="chips" role="group" aria-label="Filter">${[['', 'All'], ...o.chips].map(([v, l]) => h`<button type="button" class="chip" data-chip="${v}" aria-pressed="${String(m.f === v)}">${l}</button>`)}</div>` : ''}</div><div class="list" data-r></div>`.s;
   const draw = () => {
     const w = m.q.toLowerCase().split(/\s+/).filter(Boolean), chip = o.chips?.find(c => c[0] === m.f), base = o.items();
     const r = base.filter(x => (!chip || chip[2](x)) && (!w.length || (t => w.every(y => t.includes(y)))(o.find(x).toLowerCase())));
     $('[data-r]', root).innerHTML = (!base.length ? empty(...o.none) : !r.length ? h`<p class="none">Nothing matches this search or filter.</p>` : h`${r.slice(0, m.n).map(o.row)}${r.length > m.n ? h`<button type="button" class="btn wide" data-more>Show more (${r.length - m.n})</button>` : ''}`).s;
   };
+  const both = () => { const n = $('[data-top]', root); if (n) { slides(n, () => { n.innerHTML = out(o.top()); }); press(); } draw(); };
   $('.tools input', root).oninput = e => { m.q = e.target.value; m.n = 60; draw(); };
-  root.onclick = e => { const c = e.target.closest('[data-chip]'); if (c) { m.f = c.dataset.chip; m.n = 60; $$('[data-chip]', root).forEach(b => b.setAttribute('aria-pressed', b === c)); draw(); } if (e.target.closest('[data-more]')) { m.n += 100; draw(); } };
-  draw(); return draw;
+  root.onclick = e => { const c = e.target.closest('[data-chip]'); if (c) { m.f = c.closest('[data-top]') && m.f === c.dataset.chip ? '' : c.dataset.chip; m.n = 60; press(); $(`.chips [data-chip="${m.f}"]`, root)?.scrollIntoView({ block: 'nearest', inline: 'center' }); draw(); } if (e.target.closest('[data-more]')) { m.n += 100; draw(); } };
+  both(); hintRows(); return both;
 };
 export const moneyFind = p => p == null ? '' : `${rs(p)} ${Math.floor(p / 100)}`;
 export const byNew = (a, b) => (b.date || '').localeCompare(a.date || '') || (b.seq || 1e9) - (a.seq || 1e9);

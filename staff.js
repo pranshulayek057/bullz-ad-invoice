@@ -1,10 +1,11 @@
 // Staff section, for the owner only: attendance, work, salary, payments and receipts.
-import { h, $, $$, icon, btn, pill, sheet, formSheet, field, pick, toast, A, ask, run, go, head, facts, card, table, row, listPage, histBtn, delBtn, delItem, rs, fdate, today, uid, byName, byNew, needReason, payFields, accounts } from './common.js';
+import { h, $, $$, icon, btn, pill, sheet, formSheet, field, pick, toast, A, ask, run, go, head, facts, card, table, row, slideRow, listPage, histBtn, delBtn, delItem, rs, fdate, today, uid, byName, byNew, needReason, payFields, accounts } from './common.js';
 import { menu, download } from './ui.js';
 import { all, live, get, put, tx, ls, Note, S, loadFile } from './store.js';
 import { ATT, monthCount, salaryFor, slipNet, SLIP_ADD, SLIP_LESS, monthName, weekday, addDays, addMonths, inr, words, phoneDigits, csv, toPaise, paiseIn, ROLES, clone } from './core.js';
 import { staffPdf } from './pdf.js';
 import { coSnap } from './ops.js';
+import { strip, hbars, rz } from './insight.js';
 
 const PAY = { month: 'Month', day: 'Day', work: 'Each work' }, KIND = { salary: 'Salary', work: 'Work', advance: 'Advance', other: 'Bonus or other' };
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -44,18 +45,18 @@ export const attendPage = (root, { q }) => {
 };
 
 // ---------- list ----------
+const staffTop = () => {
+  if (!all('staff').length) return ''; const t = today(), st = all('staff').filter(p => worksOn(p, t)), m = marks(t), ac = all('staff').map(p => [p.name, account(p.id).bal, '#/staff/' + p.id]), on = st.filter(p => 'PH'.includes(m[p.id] || '-')).length, un = st.filter(p => p.payType !== 'work' && !m[p.id] && !isOff(p, t)).length, owe = ac.filter(a => a[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 3), adv = sum(ac, a => Math.max(0, -a[1]));
+  return strip([{ l: 'Present today', v: `${on} of ${st.length}`, s: un ? `${un} not marked` : 'All marked', href: '#/staff/attendance' }, { l: 'To pay', v: rz(sum(ac, a => Math.max(0, a[1]))), s: adv ? `Advance with staff ${rz(adv)}` : 'Salary and work', chip: 'pay' }, { l: 'Paid this month', v: rz(sum(all('spays').filter(p => p.status === 'final' && p.date.startsWith(t.slice(0, 7))), p => p.amount)), s: 'See the month summary', href: '#/staff/month' }, owe.length ? { l: 'To pay, by person', wide: true, viz: hbars(owe, 'k5') } : null]);
+};
 export const staffPage = root => {
   const f = listPage(root, {
     key: 'staff', title: 'Staff', sub: 'Only owners can see this section.', ph: 'Search by name, designation or phone', items: () => all('staff').sort(byName), find: p => [p.name, p.job, p.phone].join(' '),
     actions: h`${btn('Attendance', 'goAttend', { kind: 'main', icon: 'calendar-check' })}${btn('Pay staff', 'staffPay', { icon: 'hand-coins' })}${btn('Add staff', 'staffNew', { icon: 'user-plus' })}`, chips: [['on', 'Working', p => !p.arch], ['pay', 'To pay', p => account(p.id).bal > 0], ['arch', 'Left', p => p.arch]],
-    top: h`<div data-sum></div>`, none: ['No staff added yet', 'Add a person to keep attendance, work, salary and payments. This is separate from Users, which gives access to the app.', btn('Add staff', 'staffNew', { kind: 'main', icon: 'user-plus' })],
-    row: p => { const m = marks(today())[p.id] || (isOff(p, today()) ? 'O' : ''); return h`<a class="row" href="#/staff/${p.id}"><span class="ric av">${(p.name || '?')[0].toUpperCase()}</span><span class="rm"><b>${p.name}</b><small>${[p.job, rateText(p)].filter(Boolean).join(' · ')}</small></span><span class="r">${p.arch ? pill('Left', 'grey') : m ? pill(ATT[m], TONE[m]) : ''}${balPill(account(p.id).bal)}</span></a>`; }
+    top: staffTop, none: ['No staff added yet', 'Add a person to keep attendance, work, salary and payments. This is separate from Users, which gives access to the app.', btn('Add staff', 'staffNew', { kind: 'main', icon: 'user-plus' })],
+    row: p => { const m = marks(today())[p.id] || (isOff(p, today()) ? 'O' : ''); return slideRow(h`<a class="row" href="#/staff/${p.id}"><span class="ric av">${(p.name || '?')[0].toUpperCase()}</span><span class="rm"><b>${p.name}</b><small>${[p.job, rateText(p)].filter(Boolean).join(' · ')}</small></span><span class="r">${p.arch ? pill('Left', 'grey') : m ? pill(ATT[m], TONE[m]) : ''}${balPill(account(p.id).bal)}</span></a>`, [p.phone && ['Call', '', '', 'phone', '', 'tel:' + p.phone.replace(/[^+\d]/g, '')], ['Pay', 'staffPay', p.id, 'hand-coins', 'go']]); }
   });
-  const top = () => {
-    const n = $('[data-sum]', root); if (!n) return; const t = today(), st = all('staff').filter(p => worksOn(p, t)), m = marks(t), ac = all('staff').map(p => account(p.id).bal), on = st.filter(p => 'PH'.includes(m[p.id] || '-')).length, un = st.filter(p => p.payType !== 'work' && !m[p.id] && !isOff(p, t)).length;
-    n.innerHTML = all('staff').length ? h`<div class="stats"><div><small>Present today</small><b>${on} of ${st.length}</b><small>${un ? `${un} not marked` : 'All marked'}</small></div><div><small>To pay</small><b>${rs(sum(ac, b => Math.max(0, b)))}</b></div><div><small>Advance with staff</small><b>${rs(sum(ac, b => Math.max(0, -b)))}</b></div><div><small>Paid this month</small><b>${rs(sum(all('spays').filter(p => p.status === 'final' && p.date.startsWith(t.slice(0, 7))), p => p.amount))}</b></div></div><p class="btns" style="margin:0 0 14px"><a class="btn small" href="#/staff/month">${icon('calendar-days')}<span>Month summary</span></a></p>`.s : '';
-  };
-  const both = () => { f(); top(); }; draw = both; top(); return both;
+  draw = f; return f;
 };
 // Short summary for the owner's Home page.
 export const staffToday = () => { const t = today(), st = all('staff').filter(p => worksOn(p, t)), m = marks(t); return st.length ? { total: st.length, present: st.filter(p => 'PH'.includes(m[p.id] || '-')).length, blank: st.filter(p => p.payType !== 'work' && !m[p.id] && !isOff(p, t)).length, due: sum(all('staff'), p => Math.max(0, account(p.id).bal)) } : null; };

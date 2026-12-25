@@ -1,8 +1,10 @@
-# Bullz Ad Invoice v1.4.0
+# Bullz Ad Invoice v1.5.0
 
 Quotations, tax invoices, credit notes, payments, purchases, expenses, reports and staff records for Bullz Ad. It works in the browser on phone and PC, and can be installed as an app on both.
 
 **Try it first:** open the app and tap **Open practice mode**. It uses invented sample records and does not touch real data.
+
+**User guide:** [Bullz-Ad-User-Guide.pdf](./Bullz-Ad-User-Guide.pdf) explains every section in a few words. It also opens from **Help** in the app.
 
 ## Pictures
 
@@ -10,7 +12,7 @@ Quotations, tax invoices, credit notes, payments, purchases, expenses, reports a
 
 **On a PC**
 
-![Home page on a PC with outstanding amount, revenue, payments and reminders](./screen-pc-home.png)
+![Home page on a PC: money to collect, billed, received, paid out, monthly chart and reminders](./screen-pc-home.png)
 
 | Revised amount when the customer returns | Invoice with payment and balance |
 |---|---|
@@ -19,7 +21,9 @@ Quotations, tax invoices, credit notes, payments, purchases, expenses, reports a
 **On a phone**
 
 <p>
+  <img src="./screen-phone-signin.png" alt="Sign-in page on a phone with separate sides for Owner and Staff" width="240">
   <img src="./screen-phone-home.png" alt="Home page on a phone" width="240">
+  <img src="./screen-phone-menu.png" alt="Menu that slides in from the left on a phone" width="240">
   <img src="./screen-phone-quotation.png" alt="Billboard quotation with screen, dates and duration" width="240">
   <img src="./screen-phone-share.png" alt="Sharing an invoice PDF by WhatsApp or email" width="240">
 </p>
@@ -79,6 +83,7 @@ The values in `firebase-config.js` only identify the project. They are not secre
 | Restore a deleted record | Settings > Deleted items |
 | Bring clients or services from Excel | Clients or Services > Import |
 | Change the theme, moving background or festival look | Look button in the header |
+| Check for a new version | Settings > Check for updates (PC) or Check for app update (phone) |
 | Lock this phone or PC | Settings > This device > Set a PIN |
 | Download all records | Settings > Backup |
 
@@ -93,7 +98,9 @@ The values in `firebase-config.js` only identify the project. They are not secre
 1. The owner opens **Users > Add user**, enters the person's name and email, chooses a role and saves.
 2. Firebase sends an email to that address to set a password. If it does not arrive, check the spam folder, or open the user and tap **Send password email**.
 3. The app shows the sign-in steps with the app link. The owner can send them on WhatsApp.
-4. The person opens the email, chooses a password, opens the app link, and signs in with that email and password.
+4. The person opens the email, chooses a password, opens the app link, chooses **Staff**, and signs in with that email and password.
+
+The sign-in page has two sides, **Owner** and **Staff**. If a person uses the wrong side, the app does not open. It says so and selects the right side. This makes signing in clearer; the access itself is decided by the account and the database rules.
 
 Roles are Owner, Manager, Accounts, Sales, View only and Custom. For each area, choose None, View or Edit. These limits are enforced by the database rules, not only by the screen. To stop access, open the user and tap **Remove access**. It takes effect at once.
 
@@ -141,11 +148,23 @@ Updates are compulsory. Every open device checks for a new version when it opens
 
 To release an update, change the version and the list of changes in `version.js`, change the title of this README, and upload the files again. Do **not** overwrite `firebase-config.js` with an empty one.
 
-After an update, Home shows a short list of what changed until the person closes it. The list comes from `version.js`.
+After an update, Home shows a short list of what changed, **once to each user** on each device. It goes when it is closed, or when the person leaves Home after seeing it. The list comes from `version.js` and stays readable in *About*. **Check for updates** in Settings checks at once.
 
 In **Auto**, a festival look starts 3 days before the festival and stops when its last day is over. The number of days is `LEAD` in `festive.js`. Festival dates that move each year are filled in the same file for India up to 2028. Where regions keep a festival on different days, both days are covered. Later years need a small update.
 
 If `firestore.rules` changed in a release, publish the new rules in Firebase **before** uploading the files.
+
+## What's new in 1.5.0
+
+- **New Home page:** money to collect, billed, received and paid out, a chart of twelve months (sales, or money in and out), unpaid invoices by age, revenue by type, client and service, accepted quotations, and where the money went.
+- **Short summaries** at the top of Quotations, Invoices, Payments, Clients, Purchases, Expenses, Staff and Reports. A tap on a box filters the list.
+- **Phone:** a menu that slides in from the top left, a plus button for new records, rows that slide open for Share, Receive, Call or Pay, cards that slide sideways, and a slide to the right to go back.
+- **Sign-in page** with separate sides for Owner and Staff.
+- **Check for updates** button, and an update notice that each user sees only once.
+- The name in the lettering of the Bullz Ad logo, with "TARGET. ENGAGE. DOMINATE." below it.
+- Practice mode now has about a year of sample records.
+- A short **user guide** as a PDF.
+- The database rules did not change in this release.
 
 ## What's new in 1.4.0
 

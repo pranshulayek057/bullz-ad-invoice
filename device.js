@@ -1,6 +1,7 @@
 // Things that belong to this phone or PC only: PIN lock, install, theme and updates.
 import { h, $, sheet, toast, run, icon, btn, A, isDirty, saving, ask, formSheet, sheetOpen } from './ui.js';
 import { ls, S, auth, Note, ping } from './store.js';
+import { stamp } from './core.js';
 import { paintScene } from './scene.js';
 
 // ---------- PIN lock ----------
@@ -71,32 +72,43 @@ A.installHide = () => { ls.set('installSeen', 1); toast('You can install it late
 
 // ---------- updates ----------
 // Updates are compulsory. They install at once when nothing is being typed, and otherwise after a short countdown.
-const GRACE = 60, GRACE_FORM = 180;
-// Shown on Home only when the new version is really running, until the person closes it.
-export const newsCard = () => ls.get('news') !== self.APP_VERSION ? '' : h`<section class="card news"><header><h2>${icon('circle-check')}<span>Updated to version ${self.APP_VERSION}</span></h2><button type="button" class="ib" data-a="newsHide" aria-label="Close">${icon('x')}</button></header><ul class="probs">${self.APP_CHANGES.map(c => h`<li>${c}</li>`)}</ul></section>`;
-A.newsHide = () => { ls.set('news', null); ping(); };
+const GRACE = 60, GRACE_FORM = 180, V = self.APP_VERSION;
+let reg = null, since = 0, limit = 0, typed = 0, checked = 0, going = false, asked = false, shown = '', secs = 0;
+const typing = () => !!document.activeElement?.matches?.('input,textarea,select') && !locked, form = () => isDirty();
+const install = () => { if (going) return; going = true; setTimeout(() => location.reload(), 450); };       // the draft on screen is saved first
+const step = () => {
+  seen(); if (!since || going || saving()) return;                             // never in the middle of saving
+  const resting = !typing() || Date.now() - typed > 20000;
+  if (!form() && (asked || document.hidden || locked || (!sheetOpen() && resting))) return install();
+  if (!limit) limit = Date.now() + (form() ? GRACE_FORM : GRACE) * 1000;
+  const left = Math.ceil((limit - Date.now()) / 1000); if (left <= 0) return install();
+  let bar = $('#upd'); if (!bar) { bar = document.createElement('div'); bar.id = 'upd'; bar.setAttribute('role', 'alert'); bar.innerHTML = h`<span></span><button type="button" class="btn small">Update now</button>`.s; $('button', bar).onclick = install; document.body.append(bar); }
+  $('span', bar).textContent = `A new version installs in ${left >= 60 ? Math.floor(left / 60) + ' min ' : ''}${left % 60} s. ${form() ? 'Please save this form now.' : 'Your draft is saved.'}`;
+};
+// The list of changes is shown on Home once for each user of this device. It goes when it is closed, or when the person leaves Home after seeing it.
+const seenBy = () => ls.get('newsSeen') || {}, markSeen = () => { if (S.me) ls.set('newsSeen', { ...seenBy(), [S.me.id]: V }); };
+const seen = () => { if (!shown || document.hidden || locked || !$('.news')) { secs = 0; return; } if (++secs === 2) markSeen(); };
+export const newsCard = () => { const id = S.me?.id; if (!id || ls.get('news') !== V || (seenBy()[id] === V && shown !== id)) return ''; shown = id; return h`<section class="card news"><header><h2>${icon('circle-check')}<span>Updated to version ${V}</span></h2><button type="button" class="ib" data-a="newsHide" aria-label="Close">${icon('x')}</button></header><ul class="probs">${self.APP_CHANGES.map(c => h`<li>${c}</li>`)}</ul></section>`; };
+A.newsHide = () => { markSeen(); shown = ''; ping(); };
+addEventListener('hashchange', () => { shown = ''; secs = 0; });
+const label = () => matchMedia('(pointer:coarse)').matches ? 'Check for app update' : 'Check for updates';
+export const updBox = () => h`<section class="card updbox"><span class="ti k-services">${icon('refresh-cw')}</span><span class="rm"><b>App version ${V}</b><small>${ls.get('updAt') ? `Last checked: ${stamp(ls.get('updAt'))}` : 'Updates install by themselves.'}</small></span>${btn(label(), 'checkUpd')}</section>`;
+A.checkUpd = async () => {
+  if (!navigator.onLine) throw new Note('There is no internet. Please connect and try again.');
+  if (since) { asked = true; return; } if (!reg) { toast('Reload the page to get the latest version. This browser does not keep a copy of the app.', { ms: 7000 }); return; }
+  try { await reg.update(); } catch { throw new Note('The check did not work. Please check the internet and try again.'); }
+  ls.set('updAt', Date.now()); const w = reg.installing || reg.waiting; if (!w) { if (!since) toast(`You have the latest version, ${V}.`); asked = !!since; if (!sheetOpen()) ping(); return; }
+  asked = true; toast('A new version was found. It is being installed, and the app then opens again by itself.', { ms: 20000 });
+  await new Promise(r => { const f = () => { if (w.state === 'activated' || w.state === 'redundant') r(); }; w.addEventListener('statechange', f); f(); setTimeout(r, 300000); });
+  if (w.state === 'redundant' && !since) { asked = false; throw new Note('The new version could not be downloaded completely. Please try again in a few minutes.'); }
+};
 export const startUpdates = async () => {
-  const v = self.APP_VERSION, old = ls.get('version');
-  if (old !== v) { ls.set('version', v); if (old) { ls.set('news', v); if (!/^#?\/?(home)?$/.test(location.hash.replace('#/', '#'))) setTimeout(() => toast(`The app is now version ${v}. See Home for what changed.`, { ms: 6000 }), 1500); } }
-  if (!('serviceWorker' in navigator)) return;
-  let had = !!navigator.serviceWorker.controller, since = 0, limit = 0, typed = 0, checked = 0, going = false;
-  const typing = () => !!document.activeElement?.matches?.('input,textarea,select') && !locked, form = () => isDirty();
-  addEventListener('input', () => { typed = Date.now(); }, true);
-  const install = () => { if (going) return; going = true; setTimeout(() => location.reload(), 450); };       // the draft on screen is saved first
-  const step = () => {
-    if (!since || going || saving()) return;                                   // never in the middle of saving
-    const resting = !typing() || Date.now() - typed > 20000;
-    if (!form() && (document.hidden || locked || (!sheetOpen() && resting))) return install();
-    if (!limit) limit = Date.now() + (form() ? GRACE_FORM : GRACE) * 1000;
-    const left = Math.ceil((limit - Date.now()) / 1000); if (left <= 0) return install();
-    let bar = $('#upd'); if (!bar) { bar = document.createElement('div'); bar.id = 'upd'; bar.setAttribute('role', 'alert'); bar.innerHTML = h`<span></span><button type="button" class="btn small">Update now</button>`.s; $('button', bar).onclick = install; document.body.append(bar); }
-    $('span', bar).textContent = `A new version installs in ${left >= 60 ? Math.floor(left / 60) + ' min ' : ''}${left % 60} s. ${form() ? 'Please save this form now.' : 'Your draft is saved.'}`;
-  };
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!had) { had = true; return; } since ||= Date.now(); step(); });
-  setInterval(step, 1000);
+  const old = ls.get('version'); if (old !== V) { ls.set('version', V); if (old) ls.set('news', V); }
+  setInterval(step, 1000); addEventListener('input', () => { typed = Date.now(); }, true); if (!('serviceWorker' in navigator)) return;
+  let had = !!navigator.serviceWorker.controller; navigator.serviceWorker.addEventListener('controllerchange', () => { if (!had) { had = true; return; } since ||= Date.now(); step(); });
   try {
-    const reg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
-    const look = force => { if (!navigator.onLine || (!force && Date.now() - checked < 60000)) return; checked = Date.now(); reg.update().catch(() => { }); };
+    reg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
+    const look = force => { if (!navigator.onLine || (!force && Date.now() - checked < 60000)) return; checked = Date.now(); reg.update().then(() => ls.set('updAt', Date.now())).catch(() => { }); };
     look(true); setInterval(() => look(true), 6e5); addEventListener('online', () => look(true)); addEventListener('focus', () => look()); addEventListener('hashchange', () => look()); document.addEventListener('visibilitychange', () => { if (!document.hidden) look(); else step(); });
     navigator.serviceWorker.ready.then(r => r.active?.postMessage('repair'));
   } catch { }

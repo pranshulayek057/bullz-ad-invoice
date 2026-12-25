@@ -65,14 +65,14 @@ const slide = (el, me) => {
 };
 export const sheet = o => {
   const el = document.createElement('div'), back = document.activeElement;
-  el.className = 'veil'; el.innerHTML = h`<section class="sheet ${o.size || ''}" role="dialog" aria-modal="true" aria-label="${o.title}">${o.fixed ? '' : raw('<i class="grab" aria-hidden="true"></i>')}<header><h2>${o.title}</h2><button type="button" class="ib" data-close aria-label="Close">${icon('x')}</button></header><div class="sb">${o.body}</div>${o.foot ? h`<footer>${o.foot}</footer>` : ''}</section>`.s;
+  el.className = 'veil'; el.innerHTML = h`<section class="sheet ${o.size || ''}" role="dialog" aria-modal="true" aria-label="${o.title}">${o.fixed || o.drag ? '' : raw('<i class="grab" aria-hidden="true"></i>')}<header>${o.head || h`<h2>${o.title}</h2>`}<button type="button" class="ib" data-close aria-label="Close">${icon('x')}</button></header><div class="sb">${o.body}</div>${o.foot ? h`<footer>${o.foot}</footer>` : ''}</section>`.s;
   const me = { el, dirty: false }; let w;
   const watch = () => { if (!window.CloseWatcher) return; try { w = new CloseWatcher(); w.onclose = () => { w = null; me.ask(); if (stack.includes(me) && !w) watch(); }; } catch { } };
-  me.close = v => { const i = stack.indexOf(me); if (i < 0) return; stack.splice(i, 1); const x = w; w = null; if (x) { x.onclose = null; x.destroy(); } el.classList.add('gone'); setTimeout(() => el.remove(), 160); if (!stack.length) document.body.classList.remove('locked'); back?.focus?.({ preventScroll: true }); o.onClose?.(v); };
+  me.close = v => { const i = stack.indexOf(me); if (i < 0) return; stack.splice(i, 1); const x = w; w = null; if (x) { x.onclose = null; x.destroy(); } el.classList.add('gone'); setTimeout(() => el.remove(), 200); if (!stack.length) document.body.classList.remove('locked'); back?.focus?.({ preventScroll: true }); o.onClose?.(v); };
   me.ask = async () => { if (me.dirty && !(await ask({ title: 'Discard your changes?', text: 'What you entered here has not been saved.', ok: 'Discard', cancel: 'Keep editing', danger: true }))) return; me.close(); };
   el.addEventListener('mousedown', e => { if (e.target === el && !o.fixed) me.ask(); });
   el.addEventListener('click', e => { if (e.target.closest('[data-close]')) me.ask(); });
-  if (o.fixed) $('[data-close]', el).remove(); else slide(el, me);
+  if (o.fixed) $('[data-close]', el).remove(); else (o.drag || slide)(el, me);
   $('#sheets').append(el); stack.push(me); document.body.classList.add('locked'); if (!o.fixed) watch();
   setTimeout(() => { const f = $('[autofocus]', el) || (matchMedia('(pointer:fine)').matches && $('.sb input:not([type=hidden]):not([type=file]),.sb select,.sb textarea', el)) || $('.sheet', el); if (!el.contains(document.activeElement)) { f.tabIndex < 0 && f.setAttribute('tabindex', '-1'); f.focus({ preventScroll: true }); } }, 30);
   return me;

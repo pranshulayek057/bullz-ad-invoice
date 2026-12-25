@@ -1,11 +1,12 @@
 // Quotations, invoices and credit notes.
-import { h, $, $$, icon, btn, pill, sheet, formSheet, field, pick, toast, A, ask, empty, run, go, head, facts, card, table, row, listPage, moneyFind, byNew, needReason, histBtn, delBtn, delItem, pickParty, serviceForm, screenForm, gstOpts, unitOpts, stateOpts, stateName, rs, fdate, today, uid } from './common.js';
+import { h, $, $$, icon, btn, pill, sheet, formSheet, field, pick, toast, A, ask, empty, run, go, head, facts, card, table, row, listPage, moneyFind, byNew, needReason, histBtn, delBtn, delItem, canDel, pickParty, serviceForm, screenForm, gstOpts, unitOpts, stateOpts, stateName, rs, fdate, today, uid } from './common.js';
 import { link, menu, setErr, isDirty } from './ui.js';
 import { all, live, get, can, may, settings, profile, ls, Note, put, isOwner, S } from './store.js';
 import { inr, clone, toPaise, toMilli, toBps, paiseIn, milliStr, bpsStr, span, addDays, words, balance, VERT, sgstLabel, calc, discountForTotal, phoneDigits, mulDiv } from './core.js';
 import * as O from './ops.js';
 import { viewPdf, share, upiLink } from './pdf.js';
 import { receiveSheet, refundSheet } from './money.js';
+import { tops, isOpenQ, isSoonQ } from './insight.js';
 
 const vChips = [['dooh', 'Billboard', x => x.vertical === 'dooh'], ['dm', 'Digital marketing', x => x.vertical === 'dm']];
 const find = x => [x.no, x.client?.name, x.client?.contact, x.client?.phone, phoneDigits(x.client?.phone), x.subject, fdate(x.date), x.date, moneyFind(x.t?.total), x.quoteNo, x.po, x.lines?.map(l => l.desc + ' ' + (l.screenName || '')).join(' ')].join(' ');
@@ -20,14 +21,14 @@ A.newInvoice = async () => {
 export const quotesPage = root => listPage(root, {
   key: 'quotes', title: 'Quotations', ph: 'Name, phone, number, date or amount', items: () => all('quotes').sort(byNew), find,
   actions: can('quotes', 2) ? btn('New quotation', 'newQuote', { kind: 'main', icon: 'plus' }) : '',
-  chips: [['open', 'Open', q => ['final', 'accepted', 'part-billed'].includes(q.status) && O.qStatus(q)[0] !== 'Expired'], ['draft', 'Drafts', q => q.status === 'draft'], ['expired', 'Expired', q => O.qStatus(q)[0] === 'Expired'], ['accepted', 'Accepted', q => q.status === 'accepted'], ['billed', 'Billed', q => /billed/.test(q.status)], ['rejected', 'Rejected', q => q.status === 'rejected'], ...vChips],
-  row: q => row('#/quote/' + q.id, h`${q.no || 'Draft'} <i>${q.client?.name || 'No client yet'}</i>`, [VERT[q.vertical], fdate(q.date), q.subject].filter(Boolean).join(' · '), rs(q.t?.total), O.qStatus(q)),
+  top: tops.quotes, chips: [['open', 'Open', isOpenQ], ['soon', 'Expiring soon', isSoonQ], ['draft', 'Drafts', q => q.status === 'draft'], ['expired', 'Expired', q => O.qStatus(q)[0] === 'Expired'], ['accepted', 'Accepted', q => q.status === 'accepted'], ['billed', 'Billed', q => /billed/.test(q.status)], ['rejected', 'Rejected', q => q.status === 'rejected'], ...vChips],
+  row: q => row('#/quote/' + q.id, h`${q.no || 'Draft'} <i>${q.client?.name || 'No client yet'}</i>`, [VERT[q.vertical], fdate(q.date), q.subject].filter(Boolean).join(' · '), rs(q.t?.total), O.qStatus(q), '', '', q.status === 'draft' ? [can('quotes', 2) && ['Edit', '', '', 'pencil', '', `#/quote/${q.id}/edit`], canDel('quotes') && ['Delete', 'del', 'quotes:' + q.id, 'trash-2', 'bad']] : [['PDF', 'pdf', 'quote:' + q.id, 'eye'], ['Share', 'share', 'quote:' + q.id, 'share-2', 'go']]),
   none: ['No quotations yet', 'Make the first quotation. It is saved here with its items, amount and every revision.', can('quotes', 2) ? btn('New quotation', 'newQuote', { kind: 'main', icon: 'plus' }) : '']
 });
 export const invoicesPage = root => listPage(root, {
-  key: 'invoices', title: 'Tax invoices', ph: 'Name, phone, number, date or amount', items: () => all('invoices').sort(byNew), find, actions: h`${link('Credit notes', '#/credits', { icon: 'file-minus' })}${can('invoices', 2) ? btn('New invoice', 'newInvoice', { kind: 'main', icon: 'plus' }) : ''}`,
-  chips: [['due', 'Balance due', i => balance(i) > 0], ['overdue', 'Overdue', i => O.iStatus(i)[0] === 'Overdue'], ['paid', 'Paid', i => O.iStatus(i)[0] === 'Paid'], ['draft', 'Drafts', i => i.status === 'draft'], ['cancelled', 'Cancelled', i => i.status === 'cancelled'], ...vChips],
-  row: i => row('#/invoice/' + i.id, h`${i.no || 'Draft'} <i>${i.client?.name || 'No client yet'}</i>`, [fdate(i.date), balance(i) > 0 && balance(i) !== i.t.total ? 'Balance ' + rs(balance(i)) : '', i.due && balance(i) > 0 ? 'Due ' + fdate(i.due) : ''].filter(Boolean).join(' · '), rs(i.t?.total), O.iStatus(i)),
+  key: 'invoices', title: 'Invoices', ph: 'Name, phone, number, date or amount', items: () => all('invoices').sort(byNew), find, actions: h`${link('Credit notes', '#/credits', { icon: 'file-minus' })}${can('invoices', 2) ? btn('New invoice', 'newInvoice', { kind: 'main', icon: 'plus' }) : ''}`,
+  top: tops.invoices, chips: [['due', 'Balance due', i => balance(i) > 0], ['overdue', 'Overdue', i => O.iStatus(i)[0] === 'Overdue'], ['paid', 'Paid', i => O.iStatus(i)[0] === 'Paid'], ['draft', 'Drafts', i => i.status === 'draft'], ['cancelled', 'Cancelled', i => i.status === 'cancelled'], ...vChips],
+  row: i => row('#/invoice/' + i.id, h`${i.no || 'Draft'} <i>${i.client?.name || 'No client yet'}</i>`, [fdate(i.date), balance(i) > 0 && balance(i) !== i.t.total ? 'Balance ' + rs(balance(i)) : '', i.due && balance(i) > 0 ? 'Due ' + fdate(i.due) : ''].filter(Boolean).join(' · '), rs(i.t?.total), O.iStatus(i), '', '', i.status === 'draft' ? [can('invoices', 2) && ['Edit', '', '', 'pencil', '', `#/invoice/${i.id}/edit`], canDel('invoices') && ['Delete', 'del', 'invoices:' + i.id, 'trash-2', 'bad']] : [balance(i) > 0 && can('payments', 2) && ['Receive', 'receive', i.id, 'wallet'], ['Share', 'share', 'invoice:' + i.id, 'share-2', 'go']]),
   none: ['No invoices yet', 'Make an invoice from a quotation, or directly.', can('invoices', 2) ? btn('New invoice', 'newInvoice', { kind: 'main', icon: 'plus' }) : '']
 });
 export const creditsPage = root => listPage(root, { key: 'credits', title: 'Credit notes', back: '#/invoices', items: () => all('credits').sort(byNew), find: c => find(c) + ' ' + c.invNo, row: c => row('#/credit/' + c.id, h`${c.no} <i>${c.client.name}</i>`, `${fdate(c.date)} · against ${c.invNo}`, rs(c.t.total), c.status === 'cancelled' ? ['Cancelled', 'bad'] : ['Finalised', 'info']), none: ['No credit notes yet', 'Open an invoice and choose "Credit note" to reduce or reverse its amount.', link('Open invoices', '#/invoices')] });
