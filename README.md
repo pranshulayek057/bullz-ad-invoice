@@ -4,6 +4,33 @@ Quotations, tax invoices, credit notes, payments, purchases, expenses and report
 
 **Try it first:** open the app and tap **Open practice mode**. It uses invented sample records and does not touch real data.
 
+## Pictures
+
+*Sample data only. Every name and number shown here is invented.*
+
+**On a PC**
+
+![Home page on a PC with outstanding amount, revenue, payments and reminders](./screen-pc-home.png)
+
+| Revised amount when the customer returns | Invoice with payment and balance |
+|---|---|
+| ![Revised amount window: quoted amount, additional discount and final amount](./screen-pc-revised-amount.png) | ![Invoice page with items, GST, TDS and balance due](./screen-pc-invoice.png) |
+
+**On a phone**
+
+<p>
+  <img src="./screen-phone-home.png" alt="Home page on a phone" width="240">
+  <img src="./screen-phone-quotation.png" alt="Billboard quotation with screen, dates and duration" width="240">
+  <img src="./screen-phone-share.png" alt="Sharing an invoice PDF by WhatsApp or email" width="240">
+</p>
+
+**Invoice PDF and staff access**
+
+<p>
+  <img src="./screen-sample-invoice.png" alt="Sample tax invoice PDF with GST summary and UPI code" width="300">
+  <img src="./screen-pc-users.png" alt="Users page showing what each role can do" width="470">
+</p>
+
 ## Set up (once, about 8 steps)
 
 `firebase-config.js` in this copy is already filled for the Firebase project `bullz-ad-invoice`. Steps 1 to 6 are needed only to connect a different project.
@@ -46,12 +73,18 @@ The values in `firebase-config.js` only identify the project. They are not secre
 
 The owner adds a person with an email address. Firebase sends an email to set the password. If it does not arrive, check the spam folder. Roles are Owner, Manager, Accounts, Sales, View only and Custom. For each area, choose None, View or Edit. These limits are enforced by the database rules, not only by the screen. Removing access takes effect at once.
 
+### How many people can use it
+
+The app has no fixed limit on users. Each person can sign in on a phone and a PC. All users work on the records of **one business**; a second business needs its own copy of the app and its own Firebase project.
+
+The practical limit is Firebase's free plan: 50,000 record reads and 20,000 writes a day, and 1 GB of storage, shared by all users. If a daily limit is reached, the app waits until it resets the next day, or the owner can move to the pay-as-you-go plan.
+
 ## Good to know
 
 - Finalising, payments and official numbers need internet, so that two devices never use the same number. Drafts, clients, services and expenses can be entered without internet.
 - PDFs are drawn on the device from the frozen copy saved with each document.
 - Photos are made smaller before saving. A PDF attachment can be up to 3 MB.
-- Firebase's free plan has daily limits and 1 GB of storage. The app downloads only what changed, to stay well within them. Check *Firebase > Usage* now and then.
+- After the first sign-in on a device, the app downloads only what changed, to use less of the free daily limit. Check *Firebase > Usage* now and then.
 
 ## Updating
 
