@@ -128,6 +128,16 @@ const makers = {
       { table: { headerRows: 1, dontBreakRows: true, widths: [62, '*', 80, 72, 72, 78], body: [[head('Date', 'left'), head('Entry', 'left'), head('Number', 'left'), head('Billed (₹)'), head('Received (₹)'), head('Balance (₹)')], ['', cell('Opening balance'), '', '', '', cell(inr(open), { alignment: 'right' })], ...rows.map(x => [cell(fdate(x.date)), cell(x.type), cell(x.no), r(x.debit), r(x.credit), cell(inr(x.bal), { alignment: 'right', bold: true })])] }, layout: grid, fontSize: 8.6 }], {});
   }
 };
+// Staff receipt or salary slip, from the same list of facts that draws the picture.
+export const staffPdf = async s => {
+  const def = await shell(s.co, s.title, s.sub, [
+    { columns: [{ width: '*', stack: [{ text: s.toLabel, color: OR, bold: true, fontSize: 8, margin: [0, 0, 0, 2] }, tx(s.to.name, { bold: true, fontSize: 12 }), ...(s.to.job ? [tx(s.to.job)] : []), ...(s.to.phone ? [tx('Phone: ' + s.to.phone)] : [])] }, { width: 250, ...kv(s.kv) }], columnGap: 20 },
+    ...(s.lines ? [{ margin: [0, 14, 0, 0], table: { headerRows: 1, widths: ['*', 130], body: [[head('Details', 'left'), head('Amount (₹)')], ...s.lines.map(([k, v]) => [tx(k), cell(v, { alignment: 'right' })])] }, layout: grid }] : []),
+    { margin: [0, 14, 0, 0], table: { widths: ['*'], body: [[{ columns: [{ text: s.big[0], color: '#fff', fontSize: 10, margin: [0, 4, 0, 0] }, { text: '₹ ' + inr(s.big[1]), color: '#fff', bold: true, fontSize: 17, alignment: 'right' }] }]] }, layout: { hLineWidth: () => 0, vLineWidth: () => 0, fillColor: () => BK, paddingLeft: () => 12, paddingRight: () => 12, paddingTop: () => 8, paddingBottom: () => 8 } },
+    { text: words(s.big[1]), margin: [0, 6, 0, 0], color: GR }, ...s.more.map(([k, v]) => ({ text: [{ text: k + ': ', color: GR }, { text: v, bold: true }], margin: [0, 5, 0, 0] })), ...await sign(s.co, s.notes),
+    { width: 190, margin: [0, 34, 0, 0], stack: [{ canvas: [{ type: 'line', x1: 0, y1: 0, x2: 190, y2: 0, lineWidth: .6, lineColor: GR }] }, { text: s.sign, fontSize: 8.5, color: GR, margin: [0, 3, 0, 0] }] }], { no: s.no, mark: s.mark });
+  return lib.createPdf(def).getBlob();
+};
 export const makePdf = async (type, d) => { const def = await makers[type](d); return lib.createPdf(def).getBlob(); };
 export const pdfName = (type, d) => (({ quote: 'Quotation', proforma: 'Proforma', invoice: 'Invoice', credit: 'Credit-Note', receipt: d.kind === 'refund' ? 'Refund' : 'Receipt', statement: 'Statement' })[type] + '-' + (d.no || d.client?.name || 'Draft')).replace(/[^\p{L}\p{M}\d._-]+/gu, '-') + (S.mode === 'demo' ? '-SAMPLE' : '') + '.pdf';
 const phone = () => matchMedia('(pointer:coarse)').matches;

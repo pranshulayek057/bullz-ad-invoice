@@ -133,6 +133,41 @@ service cloud.firestore {
       allow create: if restoring() || (mine() && request.resource.data.data.size() < 950000
         && (request.resource.data.area == 'public' ? can('settings', 2) : (request.resource.data.area in ['purchases', 'expenses'] && can(request.resource.data.area, 2))));
     }
+    // Staff section: attendance, work, salary and payments. Only an owner can read or write any of it.
+    match /staff/{id} {
+      allow read: if owner();
+      allow create, update: if restoring() || (owner() && mine());
+    }
+    match /sattend/{id} {
+      allow read: if owner();
+      allow create, update: if restoring() || (owner() && mine());
+    }
+    match /swork/{id} {
+      allow read: if owner();
+      allow create, update: if restoring() || (owner() && mine());
+    }
+    match /sslips/{id} {
+      allow read: if owner();
+      allow create, update: if restoring() || (owner() && mine());
+    }
+    match /staffno/{id} {
+      allow read: if owner();
+      allow create: if restoring() || (owner() && request.resource.data.last == 1
+        && getAfter(/databases/$(db)/documents/spays/$(request.resource.data.doc)).data.seq == 1);
+      allow update: if restoring() || (owner() && request.resource.data.last == resource.data.last + 1
+        && getAfter(/databases/$(db)/documents/spays/$(request.resource.data.doc)).data.seq == request.resource.data.last);
+    }
+    match /spays/{id} {
+      allow read: if owner();
+      allow create: if restoring() || (owner() && mine() && st() == 'final'
+        && request.resource.data.seq == getAfter(/databases/$(db)/documents/staffno/pay).data.last
+        && getAfter(/databases/$(db)/documents/staffno/pay).data.doc == id);
+      allow update: if owner() && mine() && resource.data.status == 'final' && st() == 'cancelled' && changed(['status', 'cancel', 'upd', 'by', 'byName']);
+    }
+    match /saudit/{id} {
+      allow read: if owner();
+      allow create: if restoring() || (owner() && request.resource.data.by == request.auth.uid && request.resource.data.at == request.time);
+    }
     match /audit/{id} {
       allow read: if may('audit');
       allow create: if restoring() || (active() && request.resource.data.by == request.auth.uid && request.resource.data.at == request.time);

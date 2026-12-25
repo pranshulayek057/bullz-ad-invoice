@@ -6,9 +6,11 @@ export const ls = {
   set(k, v) { try { v == null ? localStorage.removeItem(PREFIX + k) : localStorage.setItem(PREFIX + k, JSON.stringify(v)); } catch { } },
   clear(start) { try { Object.keys(localStorage).filter(k => k.startsWith(PREFIX + start)).forEach(k => localStorage.removeItem(k)); } catch { } }
 };
-export const COLS = ['org', 'members', 'counters', 'clients', 'services', 'screens', 'banks', 'terms', 'quotes', 'invoices', 'credits', 'payments', 'vendors', 'purchases', 'vpays', 'expenses'];
-const AREA = { quotes: 'quotes', invoices: 'invoices', credits: 'invoices', payments: 'payments', vendors: 'vendors', purchases: 'purchases', vpays: 'purchases', expenses: 'expenses', members: 'owner' };
-const BIG = ['clients', 'quotes', 'invoices', 'credits', 'payments', 'vendors', 'purchases', 'vpays', 'expenses'];
+export const COLS = ['org', 'members', 'counters', 'clients', 'services', 'screens', 'banks', 'terms', 'quotes', 'invoices', 'credits', 'payments', 'vendors', 'purchases', 'vpays', 'expenses', 'staff', 'sattend', 'swork', 'sslips', 'spays', 'staffno'];
+// Staff records belong to the owner only. The database rules refuse them to everyone else, and their history is kept apart.
+const OWN = ['staff', 'sattend', 'swork', 'sslips', 'spays', 'staffno'], LOGS = ['audit', 'saudit'], logOf = c => OWN.includes(c) ? 'saudit' : 'audit';
+const AREA = { quotes: 'quotes', invoices: 'invoices', credits: 'invoices', payments: 'payments', vendors: 'vendors', purchases: 'purchases', vpays: 'purchases', expenses: 'expenses', members: 'owner', ...Object.fromEntries(OWN.map(c => [c, 'owner'])) };
+const BIG = ['clients', 'quotes', 'invoices', 'credits', 'payments', 'vendors', 'purchases', 'vpays', 'expenses', 'sattend', 'swork', 'sslips', 'spays'];
 
 export const S = { mode: null, state: 'loading', me: null, email: '', data: {}, pending: 0, synced: null, syncError: '', online: navigator.onLine };
 const reset = () => COLS.forEach(c => S.data[c] = new Map());
@@ -48,7 +50,7 @@ export const friendly = e => {
   return 'Something went wrong and nothing was saved. Please try again.';
 };
 const stampMeta = d => ({ ...d, by: S.me?.id || S.uid || '', byName: S.me?.name || '' });
-const auditOp = (act, col, ref, txt, chg) => ({ col: 'audit', id: uid(), data: { ...stampMeta({}), act, col, ref, txt: txt || '', chg: chg || [] } });
+const auditOp = (act, col, ref, txt, chg) => ({ col: logOf(col), id: uid(), data: { ...stampMeta({}), act, col, ref, txt: txt || '', chg: chg || [] } });
 const HIDE = ['upd', 'by', 'byName', 'id', 'made'];
 const diff = (a, b) => [...new Set([...Object.keys(a || {}), ...Object.keys(b)])].filter(k => !HIDE.includes(k) && JSON.stringify(a?.[k] ?? '') !== JSON.stringify(b[k] ?? ''))
   .map(k => { const v = x => x == null || x === '' ? '' : typeof x === 'object' ? 'changed' : String(x).slice(0, 80); return { k, a: v(a?.[k]), b: v(b[k]) }; }).slice(0, 20);
@@ -60,7 +62,7 @@ const ingest = ops => {
 export async function put(col, obj, act, txt, extra = []) {
   const old = get(col, obj.id), data = stampMeta({ ...clone(obj), made: old?.made || obj.made || today() });
   delete data.upd;
-  const ops = [...extra, { col, id: obj.id, data }, auditOp(act || (old ? 'Changed' : 'Added'), col, obj.id, txt || data.name || data.no || '', old && data.status !== 'draft' ? diff(old, data) : [])];
+  const ops = [...extra, { col, id: obj.id, data }]; if (act !== false) ops.push(auditOp(act || (old ? 'Changed' : 'Added'), col, obj.id, txt || data.name || data.no || '', old && data.status !== 'draft' ? diff(old, data) : []));
   await A.batch(ops); return get(col, obj.id);
 }
 // Saves many new records, a few at a time.
@@ -79,6 +81,7 @@ const txWrap = async (reader, fn) => {
     set: (col, obj) => { const d = stampMeta({ ...clone(obj), made: obj.made || today() }); delete d.upd; buf.push({ col, id: obj.id, data: d }); },
     patch: (col, id, f) => buf.push({ col, id, data: stampMeta(clone(f)), patch: true }),
     next: async (series, col, id) => {
+      if (OWN.includes(col)) { const c = await t.get('staffno', series), n = (c?.last || 0) + 1; buf.push({ col: 'staffno', id: series, data: stampMeta({ last: n, doc: id }) }); return n; }
       const c = await t.get('counters', series); if (!c) throw new Note('Document numbers are not set yet. Open Settings > Document numbers first.');
       buf.push({ col: 'counters', id: series, data: stampMeta({ last: c.last + 1, used: true, doc: id, col }) }); return c.last + 1;
     },
@@ -107,7 +110,7 @@ const plain = o => JSON.parse(JSON.stringify(o, (k, v) => v && typeof v === 'obj
 export async function makeBackup(withFiles) {
   const out = { app: 'Bullz Ad Invoice', format: 1, demo: S.mode === 'demo', at: new Date().toISOString(), data: {} };
   for (const c of COLS) if (c !== 'members') out.data[c] = [...S.data[c].values()].map(plain);
-  out.data.audit = (await A.dump('audit')).map(plain);
+  for (const c of LOGS) out.data[c] = (await A.dump(c)).map(plain);
   out.data.files = withFiles ? (await A.dump('files')).map(plain) : [];
   return out;
 }
@@ -120,7 +123,7 @@ export const restoreBackup = b => A.restore(b);
 // ---------- practice mode ----------
 const idb = () => new Promise((ok, no) => { const r = indexedDB.open(PREFIX + 'practice', 1); r.onupgradeneeded = () => r.result.createObjectStore('docs'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 const demoStore = async () => {
-  const db = await idb(), extra = { files: new Map(), audit: new Map() };
+  const db = await idb(), extra = { files: new Map(), audit: new Map(), saudit: new Map() };
   const box = c => extra[c] || S.data[c];
   const write = ops => new Promise((ok, no) => {
     const T = db.transaction('docs', 'readwrite'), s = T.objectStore('docs');
@@ -139,9 +142,9 @@ const demoStore = async () => {
     },
     batch: apply, async tx(fn) { const { result, buf } = await txWrap(async (c, id) => clone(box(c).get(id) || null), fn); await apply(buf); return result; },
     async read(c, id) { return box(c).get(id) || null; },
-    async history(col, ref) { return [...extra.audit.values()].filter(a => !ref || (a.col === col && a.ref === ref)).sort((a, b) => b.at - a.at).slice(0, 300); },
+    async history(col, ref) { return [...extra[logOf(col)].values()].filter(a => !ref || (a.col === col && a.ref === ref)).sort((a, b) => b.at - a.at).slice(0, 300); },
     async dump(c) { return [...box(c).values()]; },
-    async wipe() { await new Promise(ok => { const T = db.transaction('docs', 'readwrite'); T.objectStore('docs').clear(); T.oncomplete = ok; }); reset(); extra.files.clear(); extra.audit.clear(); for (const k in fileMem) delete fileMem[k]; },
+    async wipe() { await new Promise(ok => { const T = db.transaction('docs', 'readwrite'); T.objectStore('docs').clear(); T.oncomplete = ok; }); reset(); Object.values(extra).forEach(m => m.clear()); for (const k in fileMem) delete fileMem[k]; },
     async restore(b) {
       const mem = [...S.data.members.values()]; await D.wipe(); mem.forEach(m => S.data.members.set(m.id, m));
       for (const [c, list] of Object.entries(b.data)) list.forEach(x => box(c)?.set(x.id, x));
@@ -169,7 +172,7 @@ export async function startLive(cfg) {
   try { db = F.initializeFirestore(app, { ignoreUndefinedProperties: true, localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager(), cacheSizeBytes: F.CACHE_SIZE_UNLIMITED }) }); }
   catch { db = F.initializeFirestore(app, { ignoreUndefinedProperties: true }); }
   const ref = (c, id) => F.doc(db, c, id);
-  const enc = o => ({ ...o.data, [o.col === 'audit' ? 'at' : 'upd']: F.serverTimestamp() });
+  const enc = o => ({ ...o.data, [LOGS.includes(o.col) ? 'at' : 'upd']: F.serverTimestamp() });
   const writeOps = (w, ops) => ops.forEach(o => o.patch ? w.update(ref(o.col, o.id), enc(o)) : w.set(ref(o.col, o.id), { ...enc(o), id: o.id }));
   let offs = [], permKey = '';
   const stop = () => { offs.forEach(f => f()); offs = []; };
@@ -225,14 +228,14 @@ export async function startLive(cfg) {
     },
     async read(c, id) { const s = await F.getDoc(ref(c, id)); return s.exists() ? s.data() : null; },
     async history(col, id) {
-      const c = F.collection(db, 'audit'), q = id ? F.query(c, F.where('ref', '==', id)) : F.query(c, F.orderBy('at', 'desc'), F.limit(300));
+      const c = F.collection(db, logOf(col)), q = id ? F.query(c, F.where('ref', '==', id)) : F.query(c, F.orderBy('at', 'desc'), F.limit(300));
       return (await F.getDocs(q)).docs.map(d => d.data({ serverTimestamps: 'estimate' })).sort((a, b) => (b.at?.toMillis?.() || 0) - (a.at?.toMillis?.() || 0));
     },
     async dump(c) { return (await F.getDocs(F.collection(db, c))).docs.map(d => ({ ...d.data(), id: d.id })); },
     async restore(b) {
       const ops = [];
       for (const [c, list] of Object.entries(b.data)) for (const x of list) if (c !== 'members' && !(c === 'org' && x.id === 'main')) {
-        const { id, ...d } = x; if (c === 'audit') d.at = F.Timestamp.fromMillis(Number(d.at) || Date.now()); else d.upd = F.serverTimestamp(); ops.push([ref(c, id), { ...d, id }, c === 'files']);
+        const { id, ...d } = x; if (LOGS.includes(c)) d.at = F.Timestamp.fromMillis(Number(d.at) || Date.now()); else d.upd = F.serverTimestamp(); ops.push([ref(c, id), { ...d, id }, c === 'files']);
       }
       for (let i = 0; i < ops.length;) { const w = F.writeBatch(db); let n = 0, heavy = 0; while (i < ops.length && n < 300 && heavy < 6) { w.set(ops[i][0], ops[i][1]); if (ops[i][2]) heavy++; n++; i++; } await w.commit(); }
       const w = F.writeBatch(db); w.update(ref('org', 'main'), { restoring: false, by: S.uid, byName: S.me.name, upd: F.serverTimestamp() }); await w.commit();

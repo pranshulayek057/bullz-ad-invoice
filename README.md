@@ -1,6 +1,6 @@
-# Bullz Ad Invoice v1.1.0
+# Bullz Ad Invoice v1.2.0
 
-Quotations, tax invoices, credit notes, payments, purchases, expenses and reports for Bullz Ad. It works in the browser on phone and PC, and can be installed as an app on both.
+Quotations, tax invoices, credit notes, payments, purchases, expenses, reports and staff records for Bullz Ad. It works in the browser on phone and PC, and can be installed as an app on both.
 
 **Try it first:** open the app and tap **Open practice mode**. It uses invented sample records and does not touch real data.
 
@@ -30,6 +30,16 @@ Quotations, tax invoices, credit notes, payments, purchases, expenses and report
   <img src="./screen-sample-invoice.png" alt="Sample tax invoice PDF with GST summary and UPI code" width="300">
   <img src="./screen-pc-users.png" alt="Users page showing what each role can do" width="470">
 </p>
+
+**Staff section, for owners only**
+
+| Attendance and salary of one person | Payment receipt, ready for WhatsApp |
+|---|---|
+| ![Staff page with attendance calendar and salary](./screen-pc-staff.png) | ![Payment receipt as JPG, PNG or PDF with the message](./screen-pc-staff-receipt.png) |
+
+**Festival look on every page, for example Durga Puja and Diwali**
+
+![Durga Puja look on the Home page and Diwali look on the invoices page](./screen-festival.png)
 
 **Six themes, chosen on each device**
 
@@ -63,9 +73,11 @@ The values in `firebase-config.js` only identify the project. They are not secre
 | Customer returns with a quotation | Open it > Customer accepted |
 | Correct an invoice | Open it > More > Cancel and make a corrected copy, or Credit note |
 | Record a payment, TDS or advance | Payments > Receive payment |
-| Add a staff member | Settings > Users > Add user |
+| Give a person access to the app | Settings > Users > Add user |
+| Add staff, attendance, work or salary (owner only) | Staff |
+| Pay staff and share the receipt (owner only) | Staff > open the person > Pay |
 | Bring clients or services from Excel | Clients or Services > Import |
-| Change the theme on this device | Settings > Look and feel |
+| Change the theme, moving background or festival look | Look button in the header |
 | Lock this phone or PC | Settings > This device > Set a PIN |
 | Download all records | Settings > Backup |
 
@@ -75,9 +87,26 @@ The values in `firebase-config.js` only identify the project. They are not secre
 - Download a backup every month and keep it outside the device.
 - The app does not generate e-invoices or file returns. If e-invoicing applies, generate the IRN on the government portal and add it to the invoice.
 
-## Staff access
+## How staff sign in
 
-The owner adds a person with an email address. Firebase sends an email to set the password. If it does not arrive, check the spam folder. Roles are Owner, Manager, Accounts, Sales, View only and Custom. For each area, choose None, View or Edit. These limits are enforced by the database rules, not only by the screen. Removing access takes effect at once.
+1. The owner opens **Users > Add user**, enters the person's name and email, chooses a role and saves.
+2. Firebase sends an email to that address to set a password. If it does not arrive, check the spam folder, or open the user and tap **Send password email**.
+3. The app shows the sign-in steps with the app link. The owner can send them on WhatsApp.
+4. The person opens the email, chooses a password, opens the app link, and signs in with that email and password.
+
+Roles are Owner, Manager, Accounts, Sales, View only and Custom. For each area, choose None, View or Edit. These limits are enforced by the database rules, not only by the screen. To stop access, open the user and tap **Remove access**. It takes effect at once.
+
+## Staff section (owner only)
+
+- **Attendance:** Present, Half day, Paid leave, Absent or Day off for each person, day by day.
+- **Work:** tasks with dates, and a separate payment if one applies.
+- **Salary:** suggested from attendance, and every amount can be changed before saving. PF, ESI, professional tax and TDS are entered by hand, as advised by the accountant.
+- **Payments:** salary, work, advance or bonus, with a receipt number. Advances are adjusted in the balance.
+- **Receipts and salary slips:** JPG, PNG or PDF, with WhatsApp sharing.
+
+The database rules refuse these records to every user who is not an owner, including managers. For the same reason, staff payments are not added to Expenses or Reports.
+
+**Users** and **Staff** are different lists. Users can sign in to the app. Staff are the people whose attendance and pay the owner records. A person can be in one list or in both.
 
 ### How many people can use it
 
@@ -98,13 +127,23 @@ Updates are compulsory. Every open device checks for a new version when it opens
 
 To release an update, change the version and the list of changes in `version.js`, change the title of this README, and upload the files again. Do **not** overwrite `firebase-config.js` with an empty one.
 
-Festival dates that move each year are filled in `festive.js` up to 2028. Eid can shift by a day. Later years need a small update.
+Festival dates that move each year are filled in `festive.js` for India up to 2028. Where regions keep a festival on different days, both days are covered. Later years need a small update.
 
-## What's new in 1.1.0
+If `firestore.rules` changed in a release, publish the new rules in Firebase **before** uploading the files.
+
+## What's new in 1.2.0
+
+- Staff section for owners: attendance, work, salary, advances and payments, with receipts and salary slips as JPG, PNG or PDF. **The database rules changed in this release.**
+- Moving scenes on every page. Each theme has its own scene, with an on/off switch.
+- Festival looks for 13 Hindu festivals, shown on every page: Makar Sankranti, Saraswati Puja, Maha Shivaratri, Holi, Ram Navami, Rath Yatra, Raksha Bandhan, Janmashtami, Ganesh Chaturthi, Vishwakarma Puja, Durga Puja and Dussehra, Diwali, and Chhath Puja. The earlier New Year, Eid, Independence Day and Christmas looks were removed.
+- Look button in the header for theme, background, animation and festival.
+- Sign-in steps to send on WhatsApp after adding a user.
+
+## What was new in 1.1.0
 
 - Compulsory updates that install by themselves, with a countdown if someone is typing.
 - Themes: Royal Blue, Emerald, Sunset and Rose Gold, along with Black and orange and Light. Backgrounds: plain, soft gradient, slow-moving colours and fabric pattern.
-- Festive looks on the Home page for New Year, Saraswati Puja, Holi, Eid, Independence Day, Durga Puja, Diwali and Christmas, with on/off switches for festive looks and motion.
+- Festive looks on the Home page, with on/off switches for festive looks and motion.
 - Optional greeting line on quotations and invoices dated on festival days (Settings > Documents and lists).
 - Import clients, vendors and services from Excel or CSV.
 

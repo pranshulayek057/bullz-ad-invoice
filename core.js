@@ -129,6 +129,31 @@ export const span = (from, to) => {           // both dates included
 };
 export const stamp = v => { const d = v?.toDate ? v.toDate() : v ? new Date(v) : null; return d ? new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true }).format(d).replace(',', '') : ''; };
 
+// ---------- staff attendance and salary ----------
+export const ATT = { P: 'Present', H: 'Half day', L: 'Paid leave', A: 'Absent', O: 'Day off' };
+export const weekday = s => new Date(utc(s)).getUTCDay();
+// Counts one month for one person. markOf(date) gives the saved letter, or nothing.
+export const monthCount = (p, month, markOf, now = today()) => {
+  const end = monthEnd(month + '-01'), c = { days: +end.slice(8), P: 0, H: 0, L: 0, A: 0, O: 0, blank: 0, out: 0, outWork: 0, list: [] };
+  for (let d = month + '-01'; d <= end; d = addDays(d, 1)) {
+    const off = p.off !== '' && p.off != null && weekday(d) === +p.off;
+    if ((p.joined && d < p.joined) || (p.left && d > p.left)) { c.out++; if (!off) c.outWork++; c.list.push([d, '-']); continue; }
+    const m = markOf(d) || (off ? 'O' : ''); if (m) c[m]++; else if (d <= now) c.blank++; c.list.push([d, m]);
+  }
+  return c;
+};
+// Suggested salary before other additions and deductions. The cut for absence is rounded to a whole rupee.
+export const salaryFor = (p, c) => {
+  const rate = p.rate || 0; if (p.payType === 'work') return { base: 0, cut: 0 };
+  if (p.payType === 'day') return { base: mulDiv(rate, 2 * c.P + c.H + 2 * c.L, 2), cut: 0 };
+  if (p.basis === 'none') return { base: rate, cut: 0 };
+  const div = p.basis === '30' ? 30 : p.basis === '26' ? 26 : c.days, half = 2 * c.A + c.H + 2 * (div === 26 ? c.outWork : c.out);
+  return { base: rate, cut: c.out === c.days ? rate : Math.min(rate, mulDiv(mulDiv(rate, half, 2 * div), 1, 100) * 100) };
+};
+export const SLIP_ADD = [['ot', 'Overtime'], ['bonus', 'Bonus or allowance']], SLIP_LESS = [['cut', 'Cut for absence'], ['pf', 'PF'], ['esi', 'ESI'], ['pt', 'Professional tax'], ['tds', 'TDS'], ['other', 'Other deduction']];
+export const slipNet = s => (s.base || 0) + SLIP_ADD.reduce((a, [k]) => a + (s[k] || 0), 0) - SLIP_LESS.reduce((a, [k]) => a + (s[k] || 0), 0);
+export const monthName = ym => `${['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][+ym.slice(5, 7) - 1]} ${ym.slice(0, 4)}`;
+
 export const uid = () => { const a = crypto.getRandomValues(new Uint8Array(15)), c = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'; return [...a].map(x => c[x % c.length]).join(''); };
 export const clone = o => o == null ? o : JSON.parse(JSON.stringify(o));
 export const phoneDigits = p => { let d = String(p || '').replace(/\D/g, '').replace(/^0+/, ''); return d.length === 10 ? '91' + d : d; };

@@ -1,6 +1,7 @@
 // Things that belong to this phone or PC only: PIN lock, install, theme and updates.
 import { h, $, sheet, toast, run, icon, btn, A, isDirty, saving, ask, formSheet, sheetOpen } from './ui.js';
 import { ls, S, auth, Note, ping } from './store.js';
+import { paintScene } from './scene.js';
 
 // ---------- PIN lock ----------
 const enc = new TextEncoder(), hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
@@ -42,17 +43,17 @@ A.dropPin = async () => { const r = await ask({ title: 'Remove the PIN?', ok: 'R
 
 // ---------- look and feel ----------
 export const THEMES = [['dark', 'Black and orange'], ['light', 'Light'], ['blue', 'Royal Blue'], ['emerald', 'Emerald'], ['sunset', 'Sunset'], ['rose', 'Rose Gold']];
-export const BACKS = [['', 'Plain'], ['gradient', 'Soft gradient'], ['moving', 'Slow-moving colours'], ['fabric', 'Fabric pattern']];
+export const BACKS = [['scene', 'Moving scene'], ['moving', 'Moving colours'], ['gradient', 'Soft gradient'], ['fabric', 'Fabric pattern'], ['', 'Plain']];
 const SIDE = { dark: '#0a0a0b', light: '#0a0a0b', blue: '#070d1e', emerald: '#04110c', sunset: '#1a0a18', rose: '#33191d' };
 export const theme = () => { const t = ls.get('theme'); return THEMES.some(x => x[0] === t) ? t : 'dark'; };
-export const back = () => ls.get('back') || '';
-export const motionOn = () => ls.get('motion') !== false;
-const slow = (navigator.deviceMemory || 8) <= 2 || (navigator.hardwareConcurrency || 8) <= 2;        // slow phones get still backgrounds
+export const back = () => ls.get('back') ?? 'scene';
+// Motion is on unless it is switched off here, or the phone or PC itself asks for less motion and nothing was chosen here.
+export const motionOn = () => ls.get('motion') ?? !matchMedia('(prefers-reduced-motion:reduce)').matches;
 export const applyLook = () => {
-  const r = document.documentElement, b = back(); r.dataset.theme = theme(); b ? r.dataset.bg = b === 'moving' && (slow || !motionOn()) ? 'gradient' : b : delete r.dataset.bg; motionOn() ? delete r.dataset.motion : r.dataset.motion = 'off';
-  $('meta[name=theme-color]')?.setAttribute('content', SIDE[theme()]);
+  const r = document.documentElement, b = back(), m = motionOn(); r.dataset.theme = theme(); b ? r.dataset.bg = b === 'scene' || (b === 'moving' && !m) ? 'gradient' : b : delete r.dataset.bg; r.dataset.motion = m ? 'on' : 'off';
+  paintScene(theme(), b === 'scene', m); $('meta[name=theme-color]')?.setAttribute('content', SIDE[theme()]);
 };
-A.look = el => { const [k, v] = el.dataset.v.split(':'), r = document.documentElement; if (motionOn()) r.classList.add('fade'); ls.set(k, v === 'on' ? true : v === 'off' ? false : v); applyLook(); setTimeout(() => r.classList.remove('fade'), 350); ping(); };
+A.look = el => { const [k, v] = el.dataset.v.split(':'), r = document.documentElement; if (motionOn()) r.classList.add('fade'); ls.set(k, k === 'motion' ? v === 'on' : v); if (k === 'fest') ls.set('festive', null); applyLook(); setTimeout(() => r.classList.remove('fade'), 350); ping(); };
 
 // ---------- install ----------
 // The install card is shown only in a browser tab, only when the app is not installed, and only once.

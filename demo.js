@@ -35,6 +35,12 @@ export async function seed() {
   await O.receive({ clientId: 'k4', date: ago(3), amount: 2500000, mode: 'Cash', account: 'cash', allocs: [], advPos: '19', advGst: 1800, advFor: 'Social media management' });
   const p1 = await O.finalisePurchase({ id: uid(), status: 'draft', vendorId: 'v1', billNo: 'BP/221', billDate: ago(15), due: addDays(t, 2), date: ago(14), lines: [{ id: uid(), desc: 'LED module service', qty: 4000, unit: 'ITEM', rate: 250000, gst: 1800 }], itc: true, rcm: false, adj: 0, notes: '', files: [] });
   await O.payVendor(p1.id, { date: ago(5), amount: 500000, tds: 0, mode: 'Bank transfer', account: 'b1' });
+  await P('staff', { id: 'w1', name: 'Kiran Sample', job: 'Screen operator', phone: '9000000031', email: '', joined: addMonths(m0, -4), left: '', off: '0', payType: 'month', rate: 1800000, basis: 'cal', notes: '' });
+  await P('staff', { id: 'w2', name: 'Riya Sample', job: 'Sales executive', phone: '9000000032', email: 'riya@example.com', joined: addMonths(m0, -2), left: '', off: '0', payType: 'month', rate: 2200000, basis: 'cal', notes: '' });
+  await P('staff', { id: 'w3', name: 'Dev Sample', job: 'Video editor', phone: '9000000033', email: '', joined: addMonths(m0, -3), left: '', off: '', payType: 'work', rate: null, basis: 'cal', notes: '' });
+  for (let n = 1; n < 62; n++) { const d = ago(n), sun = new Date(d + 'T00:00:00Z').getUTCDay() === 0; if (!sun) await put('sattend', { id: d, date: d, m: { w1: n === 9 || n === 36 ? 'A' : n === 20 ? 'H' : 'P', w2: n === 14 ? 'L' : 'P' } }, false); }
+  await P('swork', { id: 'j1', staffId: 'w3', title: 'Edit of project launch film', date: ago(12), due: ago(4), pay: 1200000, doneOn: ago(5), notes: '', status: 'final' });
+  await P('swork', { id: 'j2', staffId: 'w3', title: 'Three social media reels', date: ago(3), due: addDays(t, 4), pay: 600000, doneOn: '', notes: '', status: 'final' });
   const ex = (cat, payee, amount, d, g, repeat) => put('expenses', { id: uid(), status: 'final', cat, payee, desc: '', date: d, amount, gst: g, cgst: Math.ceil(g / 2), sgst: Math.floor(g / 2), igst: 0, itc: g > 0, pays: [{ id: uid(), date: d, amount, mode: 'Bank transfer', account: 'b1', accountName: 'Sample Bank current', ref: '' }], repeat, nextDue: repeat ? addMonths(d, 1) : '', notes: '', files: [] }, 'Added', cat);
   await ex('Rent', 'Office landlord', 3500000, addDays(addMonths(t, -1), 1), 0, '1'); await ex('Electricity', 'Power company', 1240000, ago(9), 0, ''); await ex('Software', 'Design software', 472000, ago(6), 72000, '');
 }

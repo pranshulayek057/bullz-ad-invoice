@@ -160,7 +160,7 @@ export const shrink = async (file, max = 1600, png = false, q = .82) => {
   } finally { URL.revokeObjectURL(url); }
 };
 export const countUp = (el, to, fmt) => {
-  if (document.documentElement.dataset.motion === 'off' || matchMedia('(prefers-reduced-motion:reduce)').matches || !to) { el.textContent = fmt(to); return; }
+  if (document.documentElement.dataset.motion === 'off' || !to) { el.textContent = fmt(to); return; }
   const t0 = performance.now(), step = n => { const p = Math.min(1, (n - t0) / 600); el.textContent = fmt(p < 1 ? Math.round(to * (1 - (1 - p) ** 3) / 100) * 100 : to); if (p < 1 && el.isConnected) requestAnimationFrame(step); };
   requestAnimationFrame(step);
 };
