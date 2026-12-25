@@ -1,4 +1,4 @@
-# Bullz Ad Invoice v1.7.3
+# Bullz Ad Invoice v1.8.0
 
 Quotations, tax invoices, credit notes, payments, purchases, expenses, reports and staff records for Bullz Ad. It works in the browser on phone and PC, and can be installed as an app on both.
 
@@ -61,7 +61,7 @@ Use the **owner's Google account** for Firebase. Whoever controls that account c
 4. **Publish the security rules.** In *Firestore Database > Rules*, delete the text there, paste everything from `firestore.rules`, and press **Publish**.
 5. **Connect the app.** In *Project settings > General > Your apps*, add a **Web app** (`</>`). Copy the six values shown into `firebase-config.js`. Then open *Authentication > Settings > Authorized domains* and add the address where the app is hosted, for example `yourname.github.io`.
 6. **Upload.** Create a **new** GitHub repository and drag all files of this folder into it. Open *Settings > Pages*, choose the `main` branch and save. The address appears there after a minute or two.
-7. **Create the owner account immediately.** Open the address and fill in *Create the owner account*. The first person to do this becomes the owner, so do not share the address before this step.
+7. **Create the owner account.** Open the address, choose **Sign up > Owner** and fill in the form. The app opens at once.
 8. **Fill the box "Set up your app" on Home,** or tap *Skip* and do it later in *Settings*. Bank account and services are optional. The app gives no official number until the company name, document numbers and GST choices are confirmed.
 
 The values in `firebase-config.js` only identify the project. They are not secret. The records are protected by the sign-in and the rules in step 4.
@@ -78,7 +78,7 @@ The values in `firebase-config.js` only identify the project. They are not secre
 | Correct an invoice | Open it > More > Cancel and make a corrected copy, or Credit note |
 | Record a payment, TDS or advance | Payments > Receive payment |
 | Give a person access to the app | Settings > Users > Invite staff, then Approve |
-| Hand over the app to a new owner | Settings > Users > Hand over to a new owner |
+| Start as a new business owner | Sign up > Owner on the first page |
 | Add staff, attendance, work or salary (owner only) | Staff |
 | Pay staff and share the receipt (owner only) | Staff > open the person > Pay |
 | Restore a deleted record | Settings > Deleted items |
@@ -100,7 +100,7 @@ The values in `firebase-config.js` only identify the project. They are not secre
 **The easy way: sign up and approve**
 
 1. The owner opens **Users > Invite staff** and sends the message on WhatsApp.
-2. The person opens the link, enters a name, an email and a password of their own choice, and sees a number on the screen.
+2. The person opens the link, enters a name, an email and a password of their own choice (the company code is filled in already), and sees a number on the screen.
 3. The owner sees the request on Home and in **Users**. If the number is the same, he taps **Approve** and chooses a role. The app opens on the other screen by itself.
 
 Signing up gives no access before the owner approves. The database rules enforce this.
@@ -116,15 +116,14 @@ The sign-in page has two sides, **Owner** and **Staff**. If a person uses the wr
 
 Roles are Owner, Manager, Accounts, Sales, View only and Custom. For each area, choose None, View or Edit. These limits are enforced by the database rules, not only by the screen. To stop access, open the user and tap **Remove access**. It takes effect at once.
 
-## Hand over the app to a new owner
+## A new business owner
 
-1. The new owner opens the app, chooses **Sign up > Owner** and fills in *Create the owner account* with his own email and password. His screen then shows a number.
-2. The present owner sees him on Home and in **Users**. If the number is the same, he taps **Approve** and chooses whether his own access ends by itself or stays.
-3. The app opens for the new owner by itself, with a fresh set-up box.
+He opens the app, chooses **Sign up > Owner** and fills in the form. **His own new and empty app opens at once, and nobody has to approve it.**
 
-Without the approval nobody can become an owner, because the web address is public. The database rules enforce this.
-
-**With a link instead of an approval:** open **Users > Hand over to a new owner > Make the link** and send it on WhatsApp. It opens the same form and works **once**, for **7 days**. Anyone who has it can become the owner, so send it only to that person.
+- Every owner has a separate company, with its own records, users, settings and document numbers. The database rules keep the companies apart: no owner or staff member can read another company.
+- Staff join a company with its **company code** (in *Users*, and in the invite message). They get access only after its owner approves them.
+- To give your own records to another person, invite him as staff and choose the role **Owner** when you approve him.
+- All companies on one web address share the free daily limits of the same Firebase project.
 
 For a full handover, also add his Google account as an owner of the Firebase project (*Project settings > Users and permissions*), because whoever controls Firebase controls the records.
 
@@ -188,6 +187,12 @@ After an update, Home shows a short list of what changed, **once to each user** 
 In **Auto**, a festival look starts 3 days before the festival and stops when its last day is over. The number of days is `LEAD` in `festive.js`. Festival dates that move each year are filled in the same file for India up to 2028. Where regions keep a festival on different days, both days are covered. Later years need a small update.
 
 If `firestore.rules` changed in a release, publish the new rules in Firebase **before** uploading the files.
+
+## What's new in 1.8.0
+
+- **A new owner signs up by himself.** His own new app opens at once, without any approval, and every owner has separate records.
+- Staff sign up with the company code. The owner approves them as before.
+- **The database rules changed in this release.** Records made before 1.8.0 stay in the old place in Firebase and are not shown any more.
 
 ## What's new in 1.7.3
 

@@ -1,4 +1,5 @@
-self.APP_VERSION = '1.7.3';
+self.APP_VERSION = '1.8.0';
 self.APP_CHANGES = [
-  'An eye button in every password box lets you check what you typed.'
+  'A new owner fills in the sign-up form and his own new app opens at once, without any approval. Every owner has separate records.',
+  'Staff sign up with the company code, and the owner approves them.'
 ];

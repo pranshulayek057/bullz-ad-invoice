@@ -196,3 +196,7 @@ export const DEFAULTS = {
     reminder: 'Dear {client},\nThis is a reminder that {balance} is due against invoice {number} dated {date}.\n{upi}\nPlease ignore this message if you have already paid.\nThank you,\n{company}'
   }
 };
+
+// The company code, as people read and type it
+export const coShow = c => c ? c.slice(0, 4) + '-' + c.slice(4) : '';
+export const coRead = t => String(t || '').toUpperCase().replace(/[^A-Z0-9]/g, '');

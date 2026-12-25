@@ -2,17 +2,28 @@ rules_version = '2';
 // Bullz Ad Invoice - database security rules.
 // Paste this whole file in Firebase console > Firestore Database > Rules, then press Publish.
 service cloud.firestore {
+  // Every owner who signs up gets a company of his own: /co/<company code>/... Nobody can read or write another company.
+  // This record only tells the app which company a person belongs to. It gives no access.
   match /databases/{db}/documents {
+    match /users/{id} {
+      allow get: if request.auth != null && request.auth.uid == id;
+      allow create: if request.auth != null && request.resource.data.keys().hasOnly(['co', 'upd'])
+        && (request.auth.uid == id || (get(/databases/$(db)/documents/co/$(request.resource.data.co)/members/$(request.auth.uid)).data.role == 'owner'
+          && get(/databases/$(db)/documents/co/$(request.resource.data.co)/members/$(request.auth.uid)).data.active == true));
+      allow update: if request.auth != null && request.auth.uid == id && request.resource.data.keys().hasOnly(['co', 'upd']);
+    }
+  }
+  match /databases/{db}/documents/co/{co} {
     function signedIn() { return request.auth != null; }
-    function me() { return get(/databases/$(db)/documents/members/$(request.auth.uid)).data; }
-    function active() { return signedIn() && exists(/databases/$(db)/documents/members/$(request.auth.uid)) && me().active == true; }
+    function me() { return get(/databases/$(db)/documents/co/$(co)/members/$(request.auth.uid)).data; }
+    function active() { return signedIn() && exists(/databases/$(db)/documents/co/$(co)/members/$(request.auth.uid)) && me().active == true; }
     function owner() { return active() && me().role == 'owner'; }
     function can(area, level) { return active() && (me().role == 'owner' || me().perms[area] >= level); }
     function may(flag) { return active() && (me().role == 'owner' || me().perms[flag] == 1); }
     // Restoring a backup is possible only into an empty database: at the first setup, or at the end of a full reset.
-    function restoring() { return owner() && get(/databases/$(db)/documents/org/main).data.restoring == true; }
+    function restoring() { return owner() && get(/databases/$(db)/documents/co/$(co)/org/main).data.restoring == true; }
     // Full reset: only an owner can start it. While it runs, records can really be deleted. At any other time nothing can be.
-    function clearing() { return owner() && get(/databases/$(db)/documents/org/main).data.get('clearing', '') != ''; }
+    function clearing() { return owner() && get(/databases/$(db)/documents/co/$(co)/org/main).data.get('clearing', '') != ''; }
     function resetOk() {
       return owner() && mine() && changed(['clearing', 'epoch', 'restoring', 'upd', 'by', 'byName'])
         && (request.resource.data.clearing in ['keep', 'all'] ? request.resource.data.restoring == resource.data.restoring
@@ -21,7 +32,6 @@ service cloud.firestore {
     function mine() { return request.resource.data.by == request.auth.uid && request.resource.data.upd == request.time; }
     function changed(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
     function st() { return request.resource.data.status; }
-    function linkOk(code) { return get(/databases/$(db)/documents/handover/$(code)).data.used == '' && get(/databases/$(db)/documents/handover/$(code)).data.until > request.time.toMillis(); }
     // Deleting only hides a record. It needs the delete permission, and changes nothing else in the record.
     function sameGone() { return request.resource.data.get('gone', '') == resource.data.get('gone', ''); }
     function delOnly() { return may('del') && mine() && changed(['gone', 'goneBy', 'goneWhy', 'upd', 'by', 'byName']); }
@@ -33,15 +43,15 @@ service cloud.firestore {
     }
     // An official number must be exactly the next one, and belongs to this record only.
     function numbered(series, id) {
-      return request.resource.data.seq == getAfter(/databases/$(db)/documents/counters/$(series)).data.last
-        && getAfter(/databases/$(db)/documents/counters/$(series)).data.doc == id
-        && get(/databases/$(db)/documents/counters/$(series)).data.last == request.resource.data.seq - 1;
+      return request.resource.data.seq == getAfter(/databases/$(db)/documents/co/$(co)/counters/$(series)).data.last
+        && getAfter(/databases/$(db)/documents/co/$(co)/counters/$(series)).data.doc == id
+        && get(/databases/$(db)/documents/co/$(co)/counters/$(series)).data.last == request.resource.data.seq - 1;
     }
     function draftOk() { return st() == 'draft' && request.resource.data.get('seq', 0) == 0; }
     function revisionOk() {
       return request.resource.data.rev > 0
-        && request.resource.data.seq == get(/databases/$(db)/documents/quotes/$(request.resource.data.root)).data.seq
-        && request.resource.data.vertical == get(/databases/$(db)/documents/quotes/$(request.resource.data.root)).data.vertical;
+        && request.resource.data.seq == get(/databases/$(db)/documents/co/$(co)/quotes/$(request.resource.data.root)).data.seq
+        && request.resource.data.vertical == get(/databases/$(db)/documents/co/$(co)/quotes/$(request.resource.data.root)).data.vertical;
     }
 
     match /org/{id} {
@@ -49,8 +59,8 @@ service cloud.firestore {
       allow get: if id == 'main' || active();
       allow list: if active();
       allow create: if (id == 'main' && signedIn() && request.resource.data.owner == request.auth.uid
-          && !exists(/databases/$(db)/documents/org/main)
-          && getAfter(/databases/$(db)/documents/members/$(request.auth.uid)).data.role == 'owner')
+          && !exists(/databases/$(db)/documents/co/$(co)/org/main)
+          && getAfter(/databases/$(db)/documents/co/$(co)/members/$(request.auth.uid)).data.role == 'owner')
         || (id in ['profile', 'settings'] && (restoring() || (can('settings', 2) && mine())));
       allow update: if (id == 'main' && restoring() && request.resource.data.restoring == false && changed(['restoring', 'upd', 'by', 'byName']))
         || (id == 'main' && resetOk())
@@ -67,35 +77,20 @@ service cloud.firestore {
       allow delete: if clearing() && id != request.auth.uid;
       allow get: if signedIn() && (request.auth.uid == id || owner());
       allow list: if owner();
-      allow create: if (signedIn() && request.auth.uid == id && !exists(/databases/$(db)/documents/org/main)
-          && getAfter(/databases/$(db)/documents/org/main).data.owner == id)
-        || (owner() && id != request.auth.uid && mine())
-        || (signedIn() && request.auth.uid == id && mine() && request.resource.data.role == 'owner' && request.resource.data.active == true
-          && linkOk(request.resource.data.code)
-          && getAfter(/databases/$(db)/documents/handover/$(request.resource.data.code)).data.used == id);
+      allow create: if (signedIn() && request.auth.uid == id && !exists(/databases/$(db)/documents/co/$(co)/org/main)
+          && getAfter(/databases/$(db)/documents/co/$(co)/org/main).data.owner == id)
+        || (owner() && id != request.auth.uid && mine());
       allow update: if owner() && id != request.auth.uid && mine();
     }
-    // A one-time link for a new owner. The secret code of the link is the name of the record, so nobody can guess it, and only an owner can list it.
-    // It works once, before its time is over, and only together with the new owner account that uses it.
-    match /handover/{id} {
-      allow delete: if clearing();
-      allow get: if id.size() == 48;
-      allow list: if owner();
-      allow create: if owner() && mine() && id.size() == 48 && request.resource.data.used == '' && request.resource.data.until < request.time.toMillis() + 700000000;
-      allow update: if (owner() && mine() && resource.data.used == '' && request.resource.data.until == 0 && changed(['until', 'upd', 'by', 'byName']))
-        || (signedIn() && mine() && linkOk(id) && request.resource.data.used == request.auth.uid && changed(['used', 'upd', 'by', 'byName'])
-          && getAfter(/databases/$(db)/documents/members/$(request.auth.uid)).data.code == id);
-    }
-    // A person who signed up, as staff or as a new owner, and waits. The request gives no access. Only an owner can answer it.
-    // "end" means: approved as the new owner, and the access of the owner who approved it ends.
+    // A person who signed up, as staff, and waits. The request gives no access. Only an owner can answer it.
     match /requests/{id} {
       allow delete: if clearing();
       allow get: if signedIn() && (request.auth.uid == id || owner());
       allow list: if owner();
-      allow create: if signedIn() && request.auth.uid == id && mine() && !exists(/databases/$(db)/documents/members/$(request.auth.uid))
-        && request.resource.data.keys().hasOnly(['id', 'name', 'email', 'want', 'status', 'made', 'upd', 'by', 'byName']) && request.resource.data.status == 'new' && request.resource.data.get('want', 'staff') in ['staff', 'owner']
+      allow create: if signedIn() && request.auth.uid == id && mine() && !exists(/databases/$(db)/documents/co/$(co)/members/$(request.auth.uid))
+        && request.resource.data.keys().hasOnly(['id', 'name', 'email', 'status', 'made', 'upd', 'by', 'byName']) && request.resource.data.status == 'new'
         && request.resource.data.email == request.auth.token.email && request.resource.data.name.size() <= 80;
-      allow update: if owner() && mine() && request.resource.data.status in ['yes', 'no', 'end'] && changed(['status', 'upd', 'by', 'byName']);
+      allow update: if owner() && mine() && request.resource.data.status in ['yes', 'no'] && changed(['status', 'upd', 'by', 'byName']);
     }
     match /counters/{id} {
       allow delete: if clearing();
@@ -104,7 +99,7 @@ service cloud.firestore {
       allow update: if (can('settings', 2) && resource.data.used == false && request.resource.data.used == false)
         || (active() && request.resource.data.used == true && request.resource.data.last == resource.data.last + 1
           && request.resource.data.col in ['quotes', 'invoices', 'credits', 'payments', 'purchases']
-          && getAfter(/databases/$(db)/documents/$(request.resource.data.col)/$(request.resource.data.doc)).data.seq == request.resource.data.last);
+          && getAfter(/databases/$(db)/documents/co/$(co)/$(request.resource.data.col)/$(request.resource.data.doc)).data.seq == request.resource.data.last);
     }
     match /clients/{id} {
       allow delete: if clearing();
@@ -247,16 +242,16 @@ service cloud.firestore {
       allow delete: if clearing();
       allow read: if owner();
       allow create: if restoring() || (owner() && request.resource.data.last == 1
-        && getAfter(/databases/$(db)/documents/spays/$(request.resource.data.doc)).data.seq == 1);
+        && getAfter(/databases/$(db)/documents/co/$(co)/spays/$(request.resource.data.doc)).data.seq == 1);
       allow update: if restoring() || (owner() && request.resource.data.last == resource.data.last + 1
-        && getAfter(/databases/$(db)/documents/spays/$(request.resource.data.doc)).data.seq == request.resource.data.last);
+        && getAfter(/databases/$(db)/documents/co/$(co)/spays/$(request.resource.data.doc)).data.seq == request.resource.data.last);
     }
     match /spays/{id} {
       allow delete: if clearing();
       allow read: if owner();
       allow create: if restoring() || (owner() && mine() && st() == 'final'
-        && request.resource.data.seq == getAfter(/databases/$(db)/documents/staffno/pay).data.last
-        && getAfter(/databases/$(db)/documents/staffno/pay).data.doc == id);
+        && request.resource.data.seq == getAfter(/databases/$(db)/documents/co/$(co)/staffno/pay).data.last
+        && getAfter(/databases/$(db)/documents/co/$(co)/staffno/pay).data.doc == id);
       allow update: if owner() && mine() && resource.data.status == 'final' && st() == 'cancelled' && changed(['status', 'cancel', 'upd', 'by', 'byName']);
     }
     match /saudit/{id} {
