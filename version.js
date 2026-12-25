@@ -1,7 +1,7 @@
-self.APP_VERSION = '1.5.0';
+self.APP_VERSION = '1.6.0';
 self.APP_CHANGES = [
-  'New Home page: money to collect, billed, received and paid out, with charts. Most sections now start with a short summary.',
-  'On a phone: tap the three lines at the top left, or slide to the right, to open the menu. Slide a row to the left for Share, Receive or Pay.',
-  'The sign-in page has separate sides for Owner and Staff.',
-  'Settings has a button to check for updates. This notice is shown only once to each user.'
+  'The first page has Sign in and Sign up. New staff sign up by themselves, and the owner approves them in Users with one tap.',
+  'Users has a one-time link to hand over the app to a new owner.',
+  'Deleted items has Delete forever and Clear all, only for an owner.',
+  'The set-up box on Home can be skipped.'
 ];

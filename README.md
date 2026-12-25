@@ -1,4 +1,4 @@
-# Bullz Ad Invoice v1.5.0
+# Bullz Ad Invoice v1.6.0
 
 Quotations, tax invoices, credit notes, payments, purchases, expenses, reports and staff records for Bullz Ad. It works in the browser on phone and PC, and can be installed as an app on both.
 
@@ -62,7 +62,7 @@ Use the **owner's Google account** for Firebase. Whoever controls that account c
 5. **Connect the app.** In *Project settings > General > Your apps*, add a **Web app** (`</>`). Copy the six values shown into `firebase-config.js`. Then open *Authentication > Settings > Authorized domains* and add the address where the app is hosted, for example `yourname.github.io`.
 6. **Upload.** Create a **new** GitHub repository and drag all files of this folder into it. Open *Settings > Pages*, choose the `main` branch and save. The address appears there after a minute or two.
 7. **Create the owner account immediately.** Open the address and fill in *Create the owner account*. The first person to do this becomes the owner, so do not share the address before this step.
-8. **Complete the checklist on Home:** company profile, bank account, document numbers, GST choices and services. Until these are confirmed, the app does not give any official number.
+8. **Fill the box "Set up your app" on Home,** or tap *Skip* and do it later in *Settings*. Bank account and services are optional. The app gives no official number until the company name, document numbers and GST choices are confirmed.
 
 The values in `firebase-config.js` only identify the project. They are not secret. The records are protected by the sign-in and the rules in step 4.
 
@@ -77,7 +77,8 @@ The values in `firebase-config.js` only identify the project. They are not secre
 | Customer returns with a quotation | Open it > Customer accepted |
 | Correct an invoice | Open it > More > Cancel and make a corrected copy, or Credit note |
 | Record a payment, TDS or advance | Payments > Receive payment |
-| Give a person access to the app | Settings > Users > Add user |
+| Give a person access to the app | Settings > Users > Invite staff, then Approve |
+| Hand over the app to a new owner | Settings > Users > Hand over to a new owner |
 | Add staff, attendance, work or salary (owner only) | Staff |
 | Pay staff and share the receipt (owner only) | Staff > open the person > Pay |
 | Restore a deleted record | Settings > Deleted items |
@@ -93,7 +94,17 @@ The values in `firebase-config.js` only identify the project. They are not secre
 - Download a backup every month and keep it outside the device.
 - The app does not generate e-invoices or file returns. If e-invoicing applies, generate the IRN on the government portal and add it to the invoice.
 
-## How staff sign in
+## How staff sign up and sign in
+
+**The easy way: sign up and approve**
+
+1. The owner opens **Users > Invite staff** and sends the message on WhatsApp.
+2. The person opens the link, enters a name, an email and a password of their own choice, and sees a number on the screen.
+3. The owner sees the request on Home and in **Users**. If the number is the same, he taps **Approve** and chooses a role. The app opens on the other screen by itself.
+
+Signing up gives no access before the owner approves. The database rules enforce this.
+
+**The other way: add by email**
 
 1. The owner opens **Users > Add user**, enters the person's name and email, chooses a role and saves.
 2. Firebase sends an email to that address to set a password. If it does not arrive, check the spam folder, or open the user and tap **Send password email**.
@@ -103,6 +114,14 @@ The values in `firebase-config.js` only identify the project. They are not secre
 The sign-in page has two sides, **Owner** and **Staff**. If a person uses the wrong side, the app does not open. It says so and selects the right side. This makes signing in clearer; the access itself is decided by the account and the database rules.
 
 Roles are Owner, Manager, Accounts, Sales, View only and Custom. For each area, choose None, View or Edit. These limits are enforced by the database rules, not only by the screen. To stop access, open the user and tap **Remove access**. It takes effect at once.
+
+## Hand over the app to a new owner
+
+1. Open **Users > Hand over to a new owner > Make the link**. Choose whether your own access ends by itself or stays.
+2. Send the link on WhatsApp. It opens a fresh sign-up page, where the new owner creates his own account.
+3. The link works **once**, for **7 days**, and can be cancelled. Anyone who has it can become the owner, so send it only to that person.
+
+A new owner can also choose **Sign up > Owner** on the sign-in page and paste the link there. Without a valid link nobody can become an owner. For a full handover, also add his Google account as an owner of the Firebase project (*Project settings > Users and permissions*), because whoever controls Firebase controls the records.
 
 ## Company logo
 
@@ -115,7 +134,7 @@ The icon on the home screen or taskbar is part of the app files (`icon-*.png`) a
 - Open a record and choose **More > Delete**, or **Delete** in its menu. **Undo** appears at once, and the record stays in **Settings > Deleted items**, with the name of the person, the time and the reason. **Restore** puts it back.
 - Only an owner can delete at first. To allow a staff member, open **Users**, tap the person, choose **Change access** and set *Delete and restore records* to Yes. Set it to No to take it back. The database rules enforce this.
 - Finalised invoices, credit notes, payments and vendor bills are never deleted. They are cancelled or reversed, so that every number stays in the records. A client or vendor with documents, and a staff member with payments, can be archived or marked as left.
-- Nothing is erased from the database.
+- **Delete forever** and **Clear all** in Deleted items are only for an owner. They empty the record and its attachments on every device, and cannot be undone. An empty mark stays in the database so that every device removes the record, and the history keeps the name, the person and the time.
 
 ## Staff section (owner only)
 
@@ -153,6 +172,14 @@ After an update, Home shows a short list of what changed, **once to each user** 
 In **Auto**, a festival look starts 3 days before the festival and stops when its last day is over. The number of days is `LEAD` in `festive.js`. Festival dates that move each year are filled in the same file for India up to 2028. Where regions keep a festival on different days, both days are covered. Later years need a small update.
 
 If `firestore.rules` changed in a release, publish the new rules in Firebase **before** uploading the files.
+
+## What's new in 1.6.0
+
+- **Sign in and Sign up** on the first page. Staff sign up by themselves and the owner approves them with one tap. A new owner signs up with a one-time handover link.
+- **Delete forever** and **Clear all** in Deleted items, only for an owner.
+- The set-up box on Home can be **skipped**. Missing settings are asked for only when the first document is finalised.
+- The sign-in steps for a new owner now name the Owner side.
+- **The database rules changed in this release.**
 
 ## What's new in 1.5.0
 

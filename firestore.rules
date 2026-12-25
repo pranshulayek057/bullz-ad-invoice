@@ -14,9 +14,16 @@ service cloud.firestore {
     function mine() { return request.resource.data.by == request.auth.uid && request.resource.data.upd == request.time; }
     function changed(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
     function st() { return request.resource.data.status; }
+    function linkOk(code) { return get(/databases/$(db)/documents/handover/$(code)).data.used == '' && get(/databases/$(db)/documents/handover/$(code)).data.until > request.time.toMillis(); }
     // Deleting only hides a record. It needs the delete permission, and changes nothing else in the record.
     function sameGone() { return request.resource.data.get('gone', '') == resource.data.get('gone', ''); }
     function delOnly() { return may('del') && mine() && changed(['gone', 'goneBy', 'goneWhy', 'upd', 'by', 'byName']); }
+    // Delete forever: only an owner, only a record that is in Deleted items already. The content goes, and an empty mark stays, so that every device removes it.
+    function wiped() {
+      return owner() && mine() && request.resource.data.wiped == true && request.resource.data.gone != ''
+        && (resource.data.get('gone', '') != '' || resource.data.get('status', '') == 'deleted')
+        && request.resource.data.keys().hasOnly(['id', 'gone', 'wiped', 'active', 'made', 'upd', 'by', 'byName']);
+    }
     // An official number must be exactly the next one, and belongs to this record only.
     function numbered(series, id) {
       return request.resource.data.seq == getAfter(/databases/$(db)/documents/counters/$(series)).data.last
@@ -51,8 +58,30 @@ service cloud.firestore {
       allow list: if owner();
       allow create: if (signedIn() && request.auth.uid == id && !exists(/databases/$(db)/documents/org/main)
           && getAfter(/databases/$(db)/documents/org/main).data.owner == id)
-        || (owner() && id != request.auth.uid && mine());
+        || (owner() && id != request.auth.uid && mine())
+        || (signedIn() && request.auth.uid == id && mine() && request.resource.data.role == 'owner' && request.resource.data.active == true
+          && linkOk(request.resource.data.code)
+          && getAfter(/databases/$(db)/documents/handover/$(request.resource.data.code)).data.used == id);
       allow update: if owner() && id != request.auth.uid && mine();
+    }
+    // A one-time link for a new owner. The secret code of the link is the name of the record, so nobody can guess it, and only an owner can list it.
+    // It works once, before its time is over, and only together with the new owner account that uses it.
+    match /handover/{id} {
+      allow get: if id.size() == 48;
+      allow list: if owner();
+      allow create: if owner() && mine() && id.size() == 48 && request.resource.data.used == '' && request.resource.data.until < request.time.toMillis() + 700000000;
+      allow update: if (owner() && mine() && resource.data.used == '' && request.resource.data.until == 0 && changed(['until', 'upd', 'by', 'byName']))
+        || (signedIn() && mine() && linkOk(id) && request.resource.data.used == request.auth.uid && changed(['used', 'upd', 'by', 'byName'])
+          && getAfter(/databases/$(db)/documents/members/$(request.auth.uid)).data.code == id);
+    }
+    // A person who signed up and waits for the owner. The request gives no access. Only an owner can answer it.
+    match /requests/{id} {
+      allow get: if signedIn() && (request.auth.uid == id || owner());
+      allow list: if owner();
+      allow create: if signedIn() && request.auth.uid == id && mine() && !exists(/databases/$(db)/documents/members/$(request.auth.uid))
+        && request.resource.data.keys().hasOnly(['id', 'name', 'email', 'status', 'made', 'upd', 'by', 'byName']) && request.resource.data.status == 'new'
+        && request.resource.data.email == request.auth.token.email && request.resource.data.name.size() <= 80;
+      allow update: if owner() && mine() && request.resource.data.status in ['yes', 'no'] && changed(['status', 'upd', 'by', 'byName']);
     }
     match /counters/{id} {
       allow read: if active();
@@ -63,31 +92,37 @@ service cloud.firestore {
           && getAfter(/databases/$(db)/documents/$(request.resource.data.col)/$(request.resource.data.doc)).data.seq == request.resource.data.last);
     }
     match /clients/{id} {
+      allow update: if wiped();
       allow read: if active();
       allow create: if restoring() || (can('master', 2) && mine());
       allow update: if restoring() || (can('master', 2) && ((mine() && sameGone()) || delOnly()));
     }
     match /services/{id} {
+      allow update: if wiped();
       allow read: if active();
       allow create: if restoring() || (can('master', 2) && mine());
       allow update: if restoring() || (can('master', 2) && ((mine() && sameGone()) || delOnly()));
     }
     match /screens/{id} {
+      allow update: if wiped();
       allow read: if active();
       allow create: if restoring() || (can('master', 2) && mine());
       allow update: if restoring() || (can('master', 2) && ((mine() && sameGone()) || delOnly()));
     }
     match /banks/{id} {
+      allow update: if wiped();
       allow read: if active();
       allow create: if restoring() || (can('settings', 2) && mine());
       allow update: if restoring() || (can('settings', 2) && ((mine() && sameGone()) || delOnly()));
     }
     match /terms/{id} {
+      allow update: if wiped();
       allow read: if active();
       allow create: if restoring() || (can('settings', 2) && mine());
       allow update: if restoring() || (can('settings', 2) && ((mine() && sameGone()) || delOnly()));
     }
     match /quotes/{id} {
+      allow update: if wiped();
       allow read: if can('quotes', 1);
       allow create: if restoring() || (can('quotes', 2) && mine()
         && (draftOk() || (st() == 'final' && (request.resource.data.rev > 0 ? revisionOk() : numbered(request.resource.data.vertical, id)))));
@@ -100,6 +135,7 @@ service cloud.firestore {
         || (resource.data.status in ['final', 'accepted', 'rejected'] && can('quotes', 2) && delOnly()));
     }
     match /invoices/{id} {
+      allow update: if wiped();
       allow read: if can('invoices', 1);
       allow create: if restoring() || (can('invoices', 2) && mine() && (draftOk() || (st() == 'final' && numbered('invoice', id))));
       allow update: if mine() && (
@@ -123,11 +159,13 @@ service cloud.firestore {
         && (changed(['applied', 'advUsed', 'sent', 'upd', 'by', 'byName']) || (st() == 'cancelled' && may('cancel') && changed(['status', 'cancel', 'upd', 'by', 'byName'])));
     }
     match /vendors/{id} {
+      allow update: if wiped();
       allow read: if can('purchases', 1) || can('expenses', 1);
       allow create: if restoring() || (can('purchases', 2) && mine());
       allow update: if restoring() || (can('purchases', 2) && ((mine() && sameGone()) || delOnly()));
     }
     match /purchases/{id} {
+      allow update: if wiped();
       allow read: if can('purchases', 1);
       allow create: if restoring() || (can('purchases', 2) && mine() && (draftOk() || (st() == 'final' && numbered('purchase', id))));
       allow update: if mine() && can('purchases', 2) && (
@@ -142,6 +180,7 @@ service cloud.firestore {
       allow update: if mine() && can('purchases', 2) && resource.data.status == 'final' && st() == 'cancelled' && may('cancel') && changed(['status', 'cancel', 'upd', 'by', 'byName']);
     }
     match /expenses/{id} {
+      allow update: if wiped();
       allow read: if can('expenses', 1);
       allow create: if restoring() || (can('expenses', 2) && mine());
       allow update: if can('expenses', 2) && resource.data.status == 'final' && ((mine() && sameGone() && (st() == 'final' || (st() == 'cancelled' && may('cancel')))) || delOnly());
@@ -151,6 +190,8 @@ service cloud.firestore {
       allow list: if owner();
       allow create: if restoring() || (mine() && request.resource.data.data.size() < 950000
         && (request.resource.data.area == 'public' ? can('settings', 2) : (request.resource.data.area in ['purchases', 'expenses'] && can(request.resource.data.area, 2))));
+      // Empties an attachment when its record is deleted forever.
+      allow update: if owner() && mine() && resource.data.area in ['purchases', 'expenses'] && request.resource.data.data == '' && changed(['data', 'upd', 'by', 'byName']);
     }
     // Staff section: attendance, work, salary and payments. Only an owner can read or write any of it.
     match /staff/{id} {

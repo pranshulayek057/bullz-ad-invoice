@@ -6,13 +6,13 @@ export const ls = {
   set(k, v) { try { v == null ? localStorage.removeItem(PREFIX + k) : localStorage.setItem(PREFIX + k, JSON.stringify(v)); } catch { } },
   clear(start) { try { Object.keys(localStorage).filter(k => k.startsWith(PREFIX + start)).forEach(k => localStorage.removeItem(k)); } catch { } }
 };
-export const COLS = ['org', 'members', 'counters', 'clients', 'services', 'screens', 'banks', 'terms', 'quotes', 'invoices', 'credits', 'payments', 'vendors', 'purchases', 'vpays', 'expenses', 'staff', 'sattend', 'swork', 'sslips', 'spays', 'staffno', 'brand'];
+export const COLS = ['org', 'members', 'counters', 'clients', 'services', 'screens', 'banks', 'terms', 'quotes', 'invoices', 'credits', 'payments', 'vendors', 'purchases', 'vpays', 'expenses', 'staff', 'sattend', 'swork', 'sslips', 'spays', 'staffno', 'brand', 'handover', 'requests'];
 // Staff records belong to the owner only. The database rules refuse them to everyone else, and their history is kept apart.
 const OWN = ['staff', 'sattend', 'swork', 'sslips', 'spays', 'staffno'], LOGS = ['audit', 'saudit'], logOf = c => OWN.includes(c) ? 'saudit' : 'audit';
-const AREA = { quotes: 'quotes', invoices: 'invoices', credits: 'invoices', payments: 'payments', vendors: 'vendors', purchases: 'purchases', vpays: 'purchases', expenses: 'expenses', members: 'owner', ...Object.fromEntries(OWN.map(c => [c, 'owner'])) };
+const AREA = { quotes: 'quotes', invoices: 'invoices', credits: 'invoices', payments: 'payments', vendors: 'vendors', purchases: 'purchases', vpays: 'purchases', expenses: 'expenses', members: 'owner', handover: 'owner', requests: 'owner', ...Object.fromEntries(OWN.map(c => [c, 'owner'])) };
 const BIG = ['clients', 'quotes', 'invoices', 'credits', 'payments', 'vendors', 'purchases', 'vpays', 'expenses', 'sattend', 'swork', 'sslips', 'spays'];
 
-export const S = { mode: null, state: 'loading', me: null, email: '', data: {}, pending: 0, synced: null, syncError: '', online: navigator.onLine };
+export const S = { mode: null, state: 'loading', me: null, email: '', data: {}, pending: 0, synced: null, syncError: '', why: '', online: navigator.onLine };
 const reset = () => COLS.forEach(c => S.data[c] = new Map());
 reset();
 let subs = [], queued = false, A = null;
@@ -20,7 +20,7 @@ export const onChange = f => { subs.push(f); };
 export const ping = () => { if (queued) return; queued = true; setTimeout(() => { queued = false; subs.forEach(f => f()); }, 0); };
 export const get = (col, id) => S.data[col]?.get(id) || null;
 export const all = col => [...S.data[col].values()].filter(x => x.status !== 'deleted' && !x.gone);
-export const gone = col => [...S.data[col].values()].filter(x => x.status === 'deleted' || x.gone);
+export const gone = col => [...S.data[col].values()].filter(x => (x.status === 'deleted' || x.gone) && !x.wiped);
 export const live = col => all(col).filter(x => !x.arch);
 export const can = (area, lvl = 1) => !!S.me && (S.me.role === 'owner' || (area === 'vendors' ? (S.me.perms?.purchases >= lvl || (lvl === 1 && S.me.perms?.expenses >= 1)) : (S.me.perms?.[area] || 0) >= lvl));
 export const may = flag => !!S.me && (S.me.role === 'owner' || S.me.perms?.[flag] === 1);
@@ -70,6 +70,21 @@ export async function put(col, obj, act, txt, extra = []) {
 export async function putMany(col, list, act, each) {
   for (let i = 0; i < list.length; i += 8) { const part = list.slice(i, i + 8); await A.batch(part.flatMap(o => [{ col, id: o.id, data: stampMeta({ ...clone(o), made: today() }) }, auditOp(act, col, o.id, o.name)])); each?.(Math.min(i + 8, list.length)); }
 }
+// Deletes records forever. The content and the attachments are emptied. An empty mark stays, so that every other device removes the record too.
+export const wipe = async (list, each) => {
+  for (let i = 0; i < list.length; i++) {
+    const { c, x, name } = list[i], ops = [{ col: c, id: x.id, data: stampMeta({ id: x.id, gone: x.gone || Date.now(), wiped: true, made: x.made || '', ...(c === 'members' ? { active: false } : {}) }) }, auditOp('Deleted forever', c, x.id, name)];
+    for (const f of x.files || []) { const a = await A.read('files', f.id + '-0').catch(() => null); for (let n = 0; n < (a?.of || 0); n++) ops.push({ col: 'files', id: f.id + '-' + n, data: stampMeta({ data: '' }), patch: true }); delete fileMem[f.id]; }
+    await A.batch(ops); each?.(i + 1);
+  }
+};
+// People who signed up and wait for the owner.
+export const waiting = () => all('requests').filter(r => r.status === 'new' && !get('members', r.id)).sort((a, b) => (a.made || '').localeCompare(b.made || ''));
+export const answer = (r, status) => A.batch([{ col: 'requests', id: r.id, data: stampMeta({ status }), patch: true }, ...(status === 'no' ? [auditOp('Refused', 'members', r.id, `Sign-up request of ${r.name}`)] : [])]);
+// The one-time link for a new owner. Its code is never written to the history, because other users may read that.
+export const openLink = () => all('handover').find(l => !l.used && l.until > Date.now());
+export const endLinks = (log = true) => { const l = all('handover').filter(x => !x.used && x.until); return l.length ? A.batch([...l.map(x => ({ col: 'handover', id: x.id, data: stampMeta({ until: 0 }), patch: true })), ...(log ? [auditOp('Cancelled', 'members', 'handover', 'Link for a new owner')] : [])]) : null; };
+export const makeLink = async keep => { await endLinks(false); const id = [...crypto.getRandomValues(new Uint8Array(24))].map(b => b.toString(16).padStart(2, '0')).join(''); await A.batch([{ col: 'handover', id, data: stampMeta({ used: '', until: Date.now() + 7 * 864e5, keep: !!keep, made: today() }) }, auditOp('Made', 'members', 'handover', 'Link for a new owner')]); return get('handover', id); };
 // Runs an official step (numbering, billing, payments). Needs internet. All of it is saved, or none of it.
 export async function tx(fn) {
   if (S.mode === 'live' && !navigator.onLine) throw new Note('Internet is needed for this step, so that every official number stays unique. Your draft is safe on this device.');
@@ -110,7 +125,7 @@ export const auth = new Proxy({}, { get: (_, k) => (...a) => A[k](...a) });
 const plain = o => JSON.parse(JSON.stringify(o, (k, v) => v && typeof v === 'object' && typeof v.seconds === 'number' && 'nanoseconds' in v ? v.seconds * 1000 : v));
 export async function makeBackup(withFiles) {
   const out = { app: 'Bullz Ad Invoice', format: 1, demo: S.mode === 'demo', at: new Date().toISOString(), data: {} };
-  for (const c of COLS) if (c !== 'members') out.data[c] = [...S.data[c].values()].map(plain);
+  for (const c of COLS) if (!['members', 'handover', 'requests'].includes(c)) out.data[c] = [...S.data[c].values()].map(plain);
   for (const c of LOGS) out.data[c] = (await A.dump(c)).map(plain);
   out.data.files = withFiles ? (await A.dump('files')).map(plain) : [];
   return out;
@@ -260,6 +275,29 @@ export async function startLive(cfg) {
       try { await b.commit(); } catch (e) { if (e.code === 'permission-denied') throw new Note('The database refused the setup. Publish the security rules first (README, step 4). If an owner is already registered, sign in with that account.'); throw e; }
       await enter(u);
     },
+    // Staff sign up by themselves. This makes the sign-in and a request, but gives no access until the owner approves it.
+    async signUp({ name, email, pass }) {
+      creating = true; let u;
+      try { u = (await F.createUserWithEmailAndPassword(au, email.trim(), pass)).user; }
+      catch (e) { if (e.code === 'auth/email-already-in-use') throw new Note('This email is registered already. Please use Sign in. If you have no password yet, tap "First time here, or forgot password?" there.'); throw e; }
+      finally { creating = false; }
+      S.uid = u.uid; try { await A.askAccess(name, u); } finally { await enter(u); }
+    },
+    async askAccess(name, u = au.currentUser) { const b = F.writeBatch(db); b.set(ref('requests', u.uid), { id: u.uid, name, email: u.email, status: 'new', made: today(), by: u.uid, byName: name, upd: F.serverTimestamp() }); await b.commit(); },
+    async myRequest() { const d = await F.getDocFromServer(ref('requests', S.uid)); return d.exists() ? d.data() : null; },
+    // The new owner opens the link. The account and the end of the link are saved together, or not at all.
+    async readLink(code) { const d = await F.getDocFromServer(ref('handover', code)); return d.exists() && !d.data().used && d.data().until > Date.now() ? d.data() : null; },
+    async takeOver({ code, email, pass, name }) {
+      if (!await A.readLink(code)) throw new Note('This link was used already, or its time is over. Please ask for a new link.');
+      creating = true;
+      try { await F.createUserWithEmailAndPassword(au, email.trim(), pass); }
+      catch (e) { if (e.code !== 'auth/email-already-in-use') throw e; try { await F.signInWithEmailAndPassword(au, email.trim(), pass); } catch { throw new Note('This email is already used in the app. Please use another email address.'); } }
+      finally { creating = false; }
+      const u = au.currentUser, b = F.writeBatch(db), m = { by: u.uid, byName: name, upd: F.serverTimestamp() }; S.uid = u.uid;
+      b.set(ref('members', u.uid), { id: u.uid, name, email: u.email, role: 'owner', perms: ROLES.owner[1], active: true, made: today(), code, ...m }); b.update(ref('handover', code), { used: u.uid, ...m });
+      try { await b.commit(); } catch (e) { creating = true; await F.signOut(au).catch(() => { }); creating = false; if (e.code === 'permission-denied') throw new Note('This email already has access, or the link cannot be used any more. Please use another email address, or ask for a new link.'); throw e; }
+      await enter(u);
+    },
     async addMember(m) {
       if (gone('members').some(x => x.email === m.email)) throw new Note('This person was deleted earlier. Open Deleted items and restore them there.');
       let id = m.code;
@@ -269,8 +307,8 @@ export async function startLive(cfg) {
         catch (e) { if (e.code === 'auth/email-already-in-use') throw new Note('A sign-in already exists for this email. Ask the person to sign in once: the app will show a user code. Enter that code here.'); throw e; }
         finally { F.deleteApp(a2).catch(() => { }); }
       }
-      const { code, ...rest } = m;
-      await put('members', { ...rest, id, active: true }, 'Added', m.name);
+      const { code, asked, ...rest } = m;
+      await put('members', { ...rest, id, active: true }, 'Added', m.name); if (asked) return { mailed: false };   // this person has a password already
       try { await A.resetMail(m.email); return { mailed: true }; } catch { return { mailed: false }; }
     }
   };
@@ -280,11 +318,11 @@ export async function startLive(cfg) {
     offs.push(F.onSnapshot(ref('members', u.uid), async s => {
       if (!s.exists()) {
         if (s.metadata.fromCache && navigator.onLine) return;
-        try { S.state = await exists() ? 'noaccess' : 'setup'; } catch { S.state = 'offline'; }
+        S.why = ''; try { S.state = await exists() ? 'noaccess' : 'setup'; } catch { S.state = 'offline'; }
         S.me = null; ping(); return;
       }
       const m = { ...s.data(), id: u.uid };
-      if (!m.active) { S.me = null; S.state = 'noaccess'; const had = permKey; permKey = ''; if (had) { await wipeLocal(); location.reload(); } ping(); return; }
+      if (!m.active) { S.me = null; S.why = 'removed'; S.state = 'noaccess'; const had = permKey; permKey = ''; if (had) { await wipeLocal(); location.reload(); } ping(); return; }
       const k = JSON.stringify([m.role, m.perms && Object.entries(m.perms).sort()]), saved = ls.get('sync-perms');
       S.me = m;
       if ((permKey && k !== permKey) || (!permKey && saved && saved !== k)) { permKey = k; await wipeLocal(); ls.set('sync-perms', k); location.reload(); return; }

@@ -111,6 +111,8 @@ export const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ko
 const utc = s => { const [y, m, d] = s.split('-').map(Number); return Date.UTC(y, m - 1, d); };
 const iso = ms => new Date(ms).toISOString().slice(0, 10);
 export const addDays = (s, n) => iso(utc(s) + n * 864e5);
+// A short number that the person and the owner can compare, so that nobody is approved by mistake.
+export const checkNo = id => String([...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9000, 7) + 1000);
 export const daysBetween = (a, b) => Math.round((utc(b) - utc(a)) / 864e5);
 export const addMonths = (s, n) => {
   const [y, m, d] = s.split('-').map(Number), last = new Date(Date.UTC(y, m - 1 + n + 1, 0)).getUTCDate();
