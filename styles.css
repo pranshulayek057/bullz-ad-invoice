@@ -251,3 +251,5 @@ h1,h2,h3,.big,.stats b,.kpi>b,.fest b{word-spacing:.09em}
 .top .ib:hover{background:rgba(255,255,255,.08)}@media(min-width:900px){.lookb:hover,.chip:hover{border-color:var(--or)}}
 .side .sync{justify-self:start}
 @media(max-width:430px){.updbox .btn{flex:1 1 100%}}@media(max-width:360px){.top .bw .wd{width:98px}.top .tl{font-size:10px!important}}
+
+.eyew{position:relative;display:block}.eyew input{padding-right:48px}.eyew button{position:absolute;right:3px;top:50%;transform:translateY(-50%);width:42px;height:42px;display:grid;place-items:center;border:0;background:none;color:var(--mut);border-radius:10px;cursor:pointer}.eyew button:hover,.eyew button[aria-pressed=true]{color:var(--or)}.eyew svg{width:20px;height:20px}input::-ms-reveal{display:none}

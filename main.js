@@ -90,7 +90,7 @@ const takeover = async () => {
 // The owner and the staff have their own side on the sign-in page. The account itself decides the access: the wrong side is refused.
 const WHO = { owner: ['Owner', 'crown', 'For the owner of the business.', 'Forgot password?', 'Create the owner account. The present owner approves you once, and the app opens.'], staff: ['Staff', 'id-card', 'For people who work here.', 'First time here, or forgot password?', 'Sign up once. The owner then approves you, and the app opens.'] };
 let chosen = '', up = false, kept = {};
-const side = () => WHO[ls.get('who')] ? ls.get('who') : 'owner', keep = () => { $$('.gate form input').forEach(n => { if (n.name && !['password', 'checkbox'].includes(n.type)) kept[n.name] = n.value; }); };
+const side = () => WHO[ls.get('who')] ? ls.get('who') : 'owner', keep = () => { $$('.gate form input').forEach(n => { if (n.name && n.type !== 'checkbox' && !/password/.test(n.autocomplete)) kept[n.name] = n.value; }); };
 // links that the owner sends: #staff opens Sign in for staff, #join opens Sign up for staff
 if (['#staff', '#join'].includes(location.hash)) { ls.set('who', 'staff'); up = location.hash === '#join'; history.replaceState(null, '', location.pathname); }
 A.who = el => { keep(); ls.set('who', el.dataset.v); ls.set('sideNote', null); login(); };

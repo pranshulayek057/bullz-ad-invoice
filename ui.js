@@ -100,6 +100,10 @@ export const ask = o => new Promise(res => {
 });
 
 // ---------- forms ----------
+// The eye button shows or hides a password. Sending the form hides it again.
+const peek = (b, on) => { const n = b.previousElementSibling; n.type = on ? 'text' : 'password'; b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', b.getAttribute('aria-label').replace(/^\w+/, on ? 'Hide' : 'Show')); b.innerHTML = icon(on ? 'eye-off' : 'eye').s ?? icon(on ? 'eye-off' : 'eye'); };
+A.eye = b => { peek(b, b.previousElementSibling.type === 'password'); b.previousElementSibling.focus(); };
+addEventListener('submit', e => $$('.eyew button[aria-pressed=true]', e.target).forEach(b => peek(b, false)), true);
 let fid = 0;
 export const field = (f, v) => {
   const id = 'f' + (++fid), val = v ?? f.v ?? '', req = f.req ? raw('required aria-required="true"') : '', nm = raw(`id="${id}" name="${esc(f.k)}" aria-describedby="${id}e"`);
@@ -114,6 +118,7 @@ export const field = (f, v) => {
     const n = ['money', 'num', 'pct'].includes(f.t), type = n ? 'text' : f.t || 'text';
     c = h`<input type="${type}" ${nm} ${req} value="${show}" ${n ? raw('inputmode="decimal" class="num"') : ''} ${f.t === 'int' ? raw('inputmode="numeric"') : ''} maxlength="${f.max || 200}" placeholder="${f.ph || ''}" ${f.upper ? raw('class="up" autocapitalize="characters"') : ''} ${f.t === 'password' ? raw(`autocomplete="${f.ac || 'current-password'}"`) : raw(`autocomplete="${f.ac || 'off'}"`)} ${f.list ? raw(`list="${id}l"`) : ''}>${f.list ? h`<datalist id="${id}l">${f.list.map(x => h`<option value="${x}">`)}</datalist>` : ''}`;
     if (f.t === 'money') c = h`<span class="pre"><i>₹</i>${c}</span>`; if (f.t === 'pct') c = h`<span class="post">${c}<i>%</i></span>`;
+    if (f.t === 'password') c = h`<span class="eyew">${c}<button type="button" data-a="eye" aria-label="Show ${f.l}" aria-pressed="false">${icon('eye')}</button></span>`;
   }
   return h`<div class="fld ${f.w === 2 || f.t === 'area' || f.t === 'radio' ? 'w2' : ''}" data-f="${f.k}" ${f.hide ? raw('hidden') : ''}><label for="${id}">${f.l}${f.req ? h`&nbsp;<em aria-hidden="true">*</em>` : ''}</label>${c}${f.hint ? h`<small>${f.hint}</small>` : ''}<p class="err" id="${id}e" hidden></p></div>`;
 };
