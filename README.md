@@ -1,4 +1,4 @@
-# Bullz Ad Invoice v1.3.0
+# Bullz Ad Invoice v1.4.0
 
 Quotations, tax invoices, credit notes, payments, purchases, expenses, reports and staff records for Bullz Ad. It works in the browser on phone and PC, and can be installed as an app on both.
 
@@ -97,6 +97,12 @@ The values in `firebase-config.js` only identify the project. They are not secre
 
 Roles are Owner, Manager, Accounts, Sales, View only and Custom. For each area, choose None, View or Edit. These limits are enforced by the database rules, not only by the screen. To stop access, open the user and tap **Remove access**. It takes effect at once.
 
+## Company logo
+
+Add or change the logo in **Settings > Company profile**. It is used on documents, at the top of the app and on the sign-in page. Empty margins are cut by itself, and a logo with a clear or white background is shown on a white tile. For the sign-in page, a small copy of the logo is readable without signing in. No other company detail is public.
+
+The icon on the home screen or taskbar is part of the app files (`icon-*.png`) and does not follow the logo. A finalised document keeps the logo it had on that day.
+
 ## Delete and restore
 
 - Open a record and choose **More > Delete**, or **Delete** in its menu. **Undo** appears at once, and the record stays in **Settings > Deleted items**, with the name of the person, the time and the reason. **Restore** puts it back.
@@ -141,7 +147,13 @@ In **Auto**, a festival look starts 3 days before the festival and stops when it
 
 If `firestore.rules` changed in a release, publish the new rules in Firebase **before** uploading the files.
 
-## What's new in 1.3.0
+## What's new in 1.4.0
+
+- The company logo appears at the top of the app and on the sign-in page. It follows the logo in **Settings > Company profile** by itself, on every device. **The database rules changed in this release.**
+- New fonts, one for each job: Plus Jakarta Sans for titles and amounts, Inter for text, Barlow for the billboard. Hindi and Bengali stay in Noto Sans. Sizes are now clearly different for titles, amounts, text and notes. Printed documents did not change.
+- The top shows "Bullz Ad App" on a phone and "Bullz Ad, PC version" on a computer.
+
+## What was new in 1.3.0
 
 - New dashboard on Home: outstanding, billed, received and open quotations with a comparison to the earlier period, a 12-month chart, revenue by type, outstanding by age, top clients, latest documents, costs and staff.
 - Delete and restore, with a separate permission, a reason, history and a Deleted items page. **The database rules changed in this release.**

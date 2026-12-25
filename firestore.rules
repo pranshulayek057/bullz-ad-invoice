@@ -40,6 +40,12 @@ service cloud.firestore {
       allow update: if (id == 'main' && restoring() && request.resource.data.restoring == false && changed(['restoring', 'upd', 'by', 'byName']))
         || (id in ['profile', 'settings'] && can('settings', 2) && mine());
     }
+    // A small copy of the company logo. The sign-in page shows it, so anyone may read this one record.
+    match /brand/{id} {
+      allow get: if id == 'logo';
+      allow list: if active();
+      allow create, update: if restoring() || (id == 'logo' && can('settings', 2) && mine() && request.resource.data.data.size() < 400000);
+    }
     match /members/{id} {
       allow get: if signedIn() && (request.auth.uid == id || owner());
       allow list: if owner();

@@ -12,6 +12,7 @@ import { startLock, startUpdates, applyLook } from './device.js';
 import { banner, festNow } from './festive.js';
 import * as T from './staff.js';
 import { homePage } from './dash.js';
+import { paintLogo, syncLogo, place } from './logo.js';
 import { TERMS_V } from './legal.js';
 import { seed } from './demo.js';
 
@@ -38,18 +39,18 @@ A.sync = () => ask({ title: 'Sync', ok: 'OK', cancel: false, text: S.mode === 'd
 
 // ---------- shell ----------
 const shell = () => {
-  $('#app').innerHTML = h`<aside class="side"><a class="brand" href="#/home"><img src="icon-192.png" alt="" width="34" height="34"><span><b>Bullz Ad</b><small>Invoice</small></span></a><nav aria-label="Main">${NAV.filter(n => !n[3] || (n[3] === 'owner' ? isOwner() : can(n[3]))).map(([k, l, ic]) => h`<a href="#/${k}" data-nav="${k}">${icon(ic)}<span>${l}</span></a>`)}</nav><div class="sf"><button type="button" class="sync" data-a="sync" data-sync></button><a class="me" href="#/settings/account"><span class="av">${(S.me.name || '?')[0].toUpperCase()}</span><span><b>${S.me.name}</b><small>${ROLES[S.me.role]?.[0] || 'Custom'}</small></span></a></div></aside>
-  <div class="shell"><header class="top"><a class="brand" href="#/home"><img src="icon-192.png" alt="" width="28" height="28"><b>Bullz Ad Invoice</b></a><span class="date">${new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date())}</span><span class="sp"></span><button type="button" class="sync" data-a="sync" data-sync="alert"></button><button type="button" class="lookb" data-a="quickLook" aria-label="Look: theme, background and festival">${icon('palette')}<span>Look</span></button></header><div data-banner></div><div class="festbar" data-fest></div><main id="page" tabindex="-1"></main><footer class="foot">© 2026 Pranshu Layek. All rights reserved.</footer></div>
+  $('#app').innerHTML = h`<aside class="side"><a class="brand" href="#/home" aria-label="Bullz Ad, Home"><span class="mk" data-logo><img src="icon-192.png" alt=""></span><span class="bt"><b>Bullz Ad</b><small>${place()}</small></span></a><nav aria-label="Main">${NAV.filter(n => !n[3] || (n[3] === 'owner' ? isOwner() : can(n[3]))).map(([k, l, ic]) => h`<a href="#/${k}" data-nav="${k}">${icon(ic)}<span>${l}</span></a>`)}</nav><div class="sf"><button type="button" class="sync" data-a="sync" data-sync></button><a class="me" href="#/settings/account"><span class="av">${(S.me.name || '?')[0].toUpperCase()}</span><span><b>${S.me.name}</b><small>${ROLES[S.me.role]?.[0] || 'Custom'}</small></span></a></div></aside>
+  <div class="shell"><header class="top"><a class="brand" href="#/home" aria-label="Bullz Ad, Home"><span class="mk" data-logo><img src="icon-192.png" alt=""></span><span class="bt"><b>Bullz Ad</b><small>${place()}</small></span></a><span class="date">${new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date())}</span><span class="sp"></span><button type="button" class="sync" data-a="sync" data-sync="alert"></button><button type="button" class="lookb" data-a="quickLook" aria-label="Look: theme, background and festival">${icon('palette')}<span>Look</span></button></header><div data-banner></div><div class="festbar" data-fest></div><main id="page" tabindex="-1"></main><footer class="foot">© 2026 Pranshu Layek. All rights reserved.</footer></div>
   <nav class="tabs" aria-label="Main">${[NAV[0], NAV[1], NAV[2], NAV[3]].filter(n => !n[3] || can(n[3])).map(([k, l, ic]) => h`<a href="#/${k}" data-nav="${k}">${icon(ic)}<span>${l}</span></a>`)}<a href="#/more" data-nav="more">${icon('menu')}<span>More</span></a></nav>`.s;
 };
 const paint = () => {
-  applyLook(); const fb = $('[data-fest]'), fk = festNow(); if (fb && fb.dataset.fest !== fk) { fb.dataset.fest = fk; fb.innerHTML = banner(fk).s || ''; }
+  applyLook(); paintLogo(); syncLogo(); const fb = $('[data-fest]'), fk = festNow(); if (fb && fb.dataset.fest !== fk) { fb.dataset.fest = fk; fb.innerHTML = banner(fk).s || ''; }
   const [t, ic, tone] = syncText(); $$('[data-sync]').forEach(b => { b.innerHTML = h`${icon(ic)}<span>${t}</span>`.s; b.className = 'sync ' + tone; if (b.dataset.sync) b.hidden = !tone; }); $$('[data-syncline]').forEach(n => { n.textContent = S.mode === 'demo' ? 'Practice records stay on this device' : tone ? t : S.pending ? 'Sending your changes' : `Everything is up to date${S.synced ? ', ' + stamp(S.synced) : ''}`; });
   const b = $('[data-banner]'); if (b) b.innerHTML = S.mode === 'demo' ? h`<p class="demo"><b>PRACTICE MODE</b><span>Sample data only. Nothing here is a real record.</span>${S.me.id !== 'demo-owner' ? btn(`Viewing as ${S.me.name}. Return to owner`, 'asOwner', { kind: 'small' }) : ''}${btn('Leave', 'signOut', { kind: 'small' })}</p>`.s : S.syncError ? h`<p class="demo bad"><span>${S.syncError}</span></p>`.s : '';
 };
 
 // ---------- sign-in screens ----------
-const gate = (body, cls = '') => { $('#app').innerHTML = h`<div class="gate ${cls}"><div class="gl"><div class="board" aria-hidden="true"><span>TARGET.</span><span>ENGAGE.</span><span>DOMINATE.</span></div><p>Quotations, invoices and payments for Bullz Ad.</p></div><div class="gr"><div class="gb"><img src="icon-192.png" alt="" width="56" height="56">${body}</div><footer class="foot">© 2026 Pranshu Layek. All rights reserved.</footer></div></div>`.s; };
+const gate = (body, cls = '') => { $('#app').innerHTML = h`<div class="gate ${cls}"><div class="gl"><div class="board" aria-hidden="true"><span>TARGET.</span><span>ENGAGE.</span><span>DOMINATE.</span></div><p>Quotations, invoices and payments for Bullz Ad.</p></div><div class="gr"><div class="gb"><span class="mk" data-logo><img src="icon-192.png" alt=""></span>${body}</div><footer class="foot">© 2026 Pranshu Layek. All rights reserved.</footer></div></div>`.s; paintLogo(); };
 const practice = () => h`<p class="or">Only want to try it?</p>${btn('Open practice mode', 'practice', { icon: 'eye' })}`;
 A.practice = () => { ls.set('practice', 1); location.hash = ''; location.reload(); };
 A.reload = () => location.reload();
@@ -76,7 +77,7 @@ const screens = {
 let shownState = '', shellKey = '', gone = '';
 const render = () => {
   let st = S.state; if (st === 'ready' && isOwner() && S.mode === 'live' && get('org', 'main')?.restoring && !gone) st = 'unfinished';
-  if (st !== 'ready') { const k = st + S.syncError + S.email; if (k !== shownState) { shownState = k; shellKey = ''; closeAll(); screens[st](); } return; }
+  if (st !== 'ready') { const k = st + S.syncError + S.email; if (k !== shownState) { shownState = k; shellKey = ''; closeAll(); screens[st](); } paintLogo(); return; }
   const k = S.me.id + S.me.role + JSON.stringify(S.me.perms) + S.me.name; if (k !== shellKey) { shellKey = k; shownState = 'ready'; shell(); paint(); route(); return; }
   paint(); current?.();
 };

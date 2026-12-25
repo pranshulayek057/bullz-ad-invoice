@@ -6,7 +6,7 @@ export const ls = {
   set(k, v) { try { v == null ? localStorage.removeItem(PREFIX + k) : localStorage.setItem(PREFIX + k, JSON.stringify(v)); } catch { } },
   clear(start) { try { Object.keys(localStorage).filter(k => k.startsWith(PREFIX + start)).forEach(k => localStorage.removeItem(k)); } catch { } }
 };
-export const COLS = ['org', 'members', 'counters', 'clients', 'services', 'screens', 'banks', 'terms', 'quotes', 'invoices', 'credits', 'payments', 'vendors', 'purchases', 'vpays', 'expenses', 'staff', 'sattend', 'swork', 'sslips', 'spays', 'staffno'];
+export const COLS = ['org', 'members', 'counters', 'clients', 'services', 'screens', 'banks', 'terms', 'quotes', 'invoices', 'credits', 'payments', 'vendors', 'purchases', 'vpays', 'expenses', 'staff', 'sattend', 'swork', 'sslips', 'spays', 'staffno', 'brand'];
 // Staff records belong to the owner only. The database rules refuse them to everyone else, and their history is kept apart.
 const OWN = ['staff', 'sattend', 'swork', 'sslips', 'spays', 'staffno'], LOGS = ['audit', 'saudit'], logOf = c => OWN.includes(c) ? 'saudit' : 'audit';
 const AREA = { quotes: 'quotes', invoices: 'invoices', credits: 'invoices', payments: 'payments', vendors: 'vendors', purchases: 'purchases', vpays: 'purchases', expenses: 'expenses', members: 'owner', ...Object.fromEntries(OWN.map(c => [c, 'owner'])) };
@@ -62,7 +62,7 @@ const ingest = ops => {
 // Saves one record. Works without internet: the change is kept on the device and sent later.
 export async function put(col, obj, act, txt, extra = []) {
   const old = get(col, obj.id), data = stampMeta({ ...clone(obj), made: old?.made || obj.made || today() });
-  delete data.upd;
+  delete data.upd; if (col === 'brand') data.byName = '';      // this record is public, so no name goes into it
   const ops = [...extra, { col, id: obj.id, data }]; if (act !== false) ops.push(auditOp(act || (old ? 'Changed' : 'Added'), col, obj.id, txt || data.name || data.no || '', old && data.status !== 'draft' ? diff(old, data) : []));
   await A.batch(ops); return get(col, obj.id);
 }
@@ -295,6 +295,7 @@ export async function startLive(cfg) {
     if (creating) return;
     if (u) return enter(u);
     stop(); reset(); S.me = null;
+    F.getDoc(ref('brand', 'logo')).then(d => { if (d.exists() && !S.me) { const { logoId, data, ratio, solid } = d.data(); ls.set('logo', { logoId, data, ratio, solid }); ping(); } }).catch(() => { });
     try { S.state = await exists() ? 'login' : 'setup'; } catch (e) { S.state = 'login'; S.syncError = e.code === 'permission-denied' ? 'The security rules are not published yet. See the README, step 4.' : 'The database could not be reached. Check your internet and open the page again. If this is a new setup, check steps 1 to 5 in the README.'; }
     ping();
   });
