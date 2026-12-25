@@ -1,4 +1,4 @@
-# Bullz Ad Invoice v1.7.1
+# Bullz Ad Invoice v1.7.2
 
 Quotations, tax invoices, credit notes, payments, purchases, expenses, reports and staff records for Bullz Ad. It works in the browser on phone and PC, and can be installed as an app on both.
 
@@ -189,7 +189,7 @@ In **Auto**, a festival look starts 3 days before the festival and stops when it
 
 If `firestore.rules` changed in a release, publish the new rules in Firebase **before** uploading the files.
 
-## What's new in 1.7.1
+## What's new in 1.7.2
 
 - **Full reset** in Settings > Backup and reset, only for an owner: deletes all entries on every device. **Restore a backup** is on the same page.
 - **Sign up > Owner** opens the full form to create an owner account. No link is needed: the present owner approves the new owner once in Users.

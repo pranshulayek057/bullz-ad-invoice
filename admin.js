@@ -172,7 +172,7 @@ const resetApp = async file => {
     fields: [...(file ? [{ k: 'f', l: 'Backup file', t: 'file', req: true, accept: '.json,application/json', w: 2 }] : []),
       ...(others ? [{ k: 'who', l: `The other ${others === 1 ? 'user' : others + ' users'}`, t: 'radio', req: true, w: 2, o: [['keep', 'Keep access', 'They can go on using the empty app'], ['all', 'End access', 'They must ask for access again']] }] : []),
       { k: 'b', l: 'Save a backup file first', t: 'check', v: true, hint: 'Recommended. Without it, nothing can be brought back.' },
-      { k: 'w', l: 'Type RESET to confirm', req: true, max: 10, ac: 'off', check: x => x.trim().toUpperCase() === 'RESET' ? '' : 'Please type RESET.' }, { k: 'p', l: 'Your password', t: 'password', req: true }],
+      { k: 'p', l: 'Your password', t: 'password', req: true }, { k: 'w', l: 'Type RESET to confirm', req: true, max: 10, ac: 'off', check: x => x.trim().toUpperCase() === 'RESET' ? '' : 'Please type RESET.' }],
     check: v => auth.verify(v.p).then(() => '', e => /network/.test(e?.code || '') ? 'Internet is needed for this step.' : /too-many/.test(e?.code || '') ? 'Too many attempts. Please wait a few minutes.' : 'The password is not correct.')
   });
   if (!v) return; const b = file ? await readBackup(v.f[0], false) : null, name = v.b ? await saveBackup(true) : '';
