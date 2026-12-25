@@ -1,5 +1,5 @@
 // Quotations, invoices and credit notes.
-import { h, $, $$, icon, btn, pill, sheet, formSheet, field, pick, toast, A, ask, empty, run, go, head, facts, card, table, row, listPage, moneyFind, byNew, needReason, histBtn, pickParty, serviceForm, screenForm, gstOpts, unitOpts, stateOpts, stateName, rs, fdate, today, uid } from './common.js';
+import { h, $, $$, icon, btn, pill, sheet, formSheet, field, pick, toast, A, ask, empty, run, go, head, facts, card, table, row, listPage, moneyFind, byNew, needReason, histBtn, delBtn, delItem, pickParty, serviceForm, screenForm, gstOpts, unitOpts, stateOpts, stateName, rs, fdate, today, uid } from './common.js';
 import { link, menu, setErr, isDirty } from './ui.js';
 import { all, live, get, can, may, settings, profile, ls, Note, put, isOwner, S } from './store.js';
 import { inr, clone, toPaise, toMilli, toBps, paiseIn, milliStr, bpsStr, span, addDays, words, balance, VERT, sgstLabel, calc, discountForTotal, phoneDigits, mulDiv } from './core.js';
@@ -41,9 +41,9 @@ const problems = e => ask({ title: 'Please complete these first', ok: 'OK', canc
 
 export const quotePage = (root, { id }) => {
   const draw = () => {
-    const q0 = get('quotes', id); if (!q0 || q0.status === 'deleted') return missing(root, 'quotation', '#/quotes');
+    const q0 = get('quotes', id); if (!q0 || q0.status === 'deleted' || q0.gone) return missing(root, 'quotation', '#/quotes');
     const q = shown(q0), st = O.qStatus(q), ed = can('quotes', 2), bill = can('invoices', 2), open = ['final', 'accepted'].includes(q.status), prev = all('quotes').filter(x => x.root === q.root && x.status !== 'draft' && q.status !== 'draft').sort((a, b) => a.rev - b.rev), vt = O.validTill(q);
-    const act = q.status === 'draft' ? h`${ed ? h`${btn('Delete', 'delDraft', { icon: 'trash-2', id: 'quotes:' + id })}${link('Edit', `#/quote/${id}/edit`, { icon: 'pencil' })}` : ''}${btn('Preview PDF', 'pdf', { icon: 'eye', id: 'quote:' + id })}${ed ? btn('Finalise', 'finalise', { kind: 'main', icon: 'check', id: 'quotes:' + id }) : ''}`
+    const act = q.status === 'draft' ? h`${ed ? h`${delBtn('quotes', id)}${link('Edit', `#/quote/${id}/edit`, { icon: 'pencil' })}` : ''}${btn('Preview PDF', 'pdf', { icon: 'eye', id: 'quote:' + id })}${ed ? btn('Finalise', 'finalise', { kind: 'main', icon: 'check', id: 'quotes:' + id }) : ''}`
       : h`${btn('PDF', 'pdf', { icon: 'eye', id: 'quote:' + id })}${btn('More', 'quoteMore', { icon: 'ellipsis', id })}${btn('Share', 'share', { icon: 'share-2', id: 'quote:' + id, kind: q.sent ? '' : open ? 'main' : '' })}${(open || q.status === 'part-billed') && (bill || ed) ? btn(q.status === 'part-billed' ? 'Bill remaining items' : 'Customer accepted', 'accept', { kind: q.sent || q.status === 'part-billed' ? 'main' : '', icon: 'check', id }) : ''}`;
     root.innerHTML = h`${head(q.no || 'Draft quotation', act, { back: '#/quotes', pill: st, sub: VERT[q.vertical] })}
       ${q.next ? h`<p class="note">A newer version exists. <a href="#/quote/${q.next}">Open ${get('quotes', q.next)?.no || 'it'}</a></p>` : ''}
@@ -56,9 +56,9 @@ export const quotePage = (root, { id }) => {
 };
 export const invoicePage = (root, { id }) => {
   const draw = () => {
-    const i0 = get('invoices', id); if (!i0 || i0.status === 'deleted') return missing(root, 'invoice', '#/invoices');
+    const i0 = get('invoices', id); if (!i0 || i0.status === 'deleted' || i0.gone) return missing(root, 'invoice', '#/invoices');
     const i = shown(i0), b = balance(i), ed = can('invoices', 2), fin = i.status === 'final', s = settings();
-    const act = i.status === 'draft' ? h`${ed ? h`${btn('Delete', 'delDraft', { icon: 'trash-2', id: 'invoices:' + id })}${link('Edit', `#/invoice/${id}/edit`, { icon: 'pencil' })}` : ''}${btn('Preview PDF', 'pdf', { icon: 'eye', id: 'invoice:' + id })}${ed ? btn('Finalise', 'finalise', { kind: 'main', icon: 'check', id: 'invoices:' + id }) : ''}`
+    const act = i.status === 'draft' ? h`${ed ? h`${delBtn('invoices', id)}${link('Edit', `#/invoice/${id}/edit`, { icon: 'pencil' })}` : ''}${btn('Preview PDF', 'pdf', { icon: 'eye', id: 'invoice:' + id })}${ed ? btn('Finalise', 'finalise', { kind: 'main', icon: 'check', id: 'invoices:' + id }) : ''}`
       : h`${btn('PDF', 'pdf', { icon: 'eye', id: 'invoice:' + id })}${ed ? btn('More', 'invoiceMore', { icon: 'ellipsis', id }) : ''}${fin ? btn('Share', 'share', { icon: 'share-2', id: 'invoice:' + id, kind: i.sent && b > 0 ? '' : 'main' }) : ''}${fin && b > 0 && can('payments', 2) ? btn('Receive payment', 'receive', { icon: 'wallet', id, kind: i.sent ? 'main' : '' }) : ''}`;
     const pays = can('payments') ? all('payments').filter(p => p.status === 'final' && (p.allocs.some(a => a.inv === id) || p.applied.some(a => a.inv === id) || p.src?.inv === id)) : [], cr = all('credits').filter(c => c.invId === id);
     root.innerHTML = h`${head(i.no || 'Draft invoice', act, { back: '#/invoices', pill: O.iStatus(i), sub: VERT[i.vertical] })}
@@ -84,7 +84,6 @@ export const forPdf = (type, id) => { const d = get(KIND[type], id); if (d.statu
 A.pdf = el => { const [t, id] = el.dataset.id.split(':'); return viewPdf(t, forPdf(t, id)); };
 A.share = el => { const [t, id] = el.dataset.id.split(':'), d = get(KIND[t], id); return share(t, d, t, ['quote', 'invoice', 'credit'].includes(t) && can(t === 'quote' ? 'quotes' : 'invoices', 2) ? () => O.markSent(KIND[t], d)?.catch(() => { }) : null); };
 A.remind = el => share('invoice', get('invoices', el.dataset.id), 'reminder');
-A.delDraft = async el => { const [col, id] = el.dataset.id.split(':'); if (!(await ask({ title: 'Delete this draft?', text: 'It has no official number, so nothing else is affected.', ok: 'Delete', danger: true }))) return; const d = get(col, id); await put(col, { ...d, status: 'deleted' }, 'Draft deleted'); go('#/' + col); toast('Draft deleted.', { undo: async () => { await put(col, { ...d, status: 'draft' }, 'Draft restored'); } }); };
 export const finaliseFlow = async (col, d) => {
   const e = O.check(col, d); if (e.length) { await problems(e); return null; }
   const t = O.totals(d).t.total, inv = col === 'invoices', last = inv && all('invoices').filter(i => i.seq).sort((a, b) => b.seq - a.seq)[0];
@@ -97,7 +96,8 @@ A.finalise = async el => { const [col, id] = el.dataset.id.split(':'); if (ls.ge
 
 A.quoteMore = async el => {
   const id = el.dataset.id, q = get('quotes', id), ed = can('quotes', 2), open = ['final', 'accepted', 'rejected'].includes(q.status) && !q.next;
-  const m = await menu(q.no, [...(ed && open ? [['revise', 'Revise', 'pencil', 'Saves a new version. This one stays unchanged.']] : []), ['proforma', 'Proforma invoice PDF', 'scroll-text', 'For an advance payment. Not a tax invoice.'], ...(ed ? [['copy', 'Copy to a new quotation', 'copy']] : []), ...(ed && open && q.status !== 'accepted' ? [['accepted', 'Mark as accepted', 'check']] : []), ...(ed && open && q.status !== 'rejected' ? [['rejected', 'Mark as rejected', 'x']] : []), ...(may('audit') ? [['hist', 'History', 'history']] : [])]);
+  const m = await menu(q.no, [...(ed && open ? [['revise', 'Revise', 'pencil', 'Saves a new version. This one stays unchanged.']] : []), ['proforma', 'Proforma invoice PDF', 'scroll-text', 'For an advance payment. Not a tax invoice.'], ...(ed ? [['copy', 'Copy to a new quotation', 'copy']] : []), ...(ed && open && q.status !== 'accepted' ? [['accepted', 'Mark as accepted', 'check']] : []), ...(ed && open && q.status !== 'rejected' ? [['rejected', 'Mark as rejected', 'x']] : []), ...(may('audit') ? [['hist', 'History', 'history']] : []), ...delItem('quotes')]);
+  if (m === 'del') return A.del({ dataset: { id: 'quotes:' + id } });
   if (m === 'proforma') { const w = await menu('Proforma invoice', [['pdf', 'View PDF', 'eye'], ['share', 'Share', 'share-2']]); if (w === 'pdf') return viewPdf('proforma', q); if (w) return share('proforma', q, 'quote'); }
   if (m === 'hist') return A.history({ dataset: { id: 'quotes:' + id } });
   if (m === 'revise') { startDraft('quotes', reviseDraft(q)); }

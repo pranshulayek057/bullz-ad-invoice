@@ -19,7 +19,8 @@ let subs = [], queued = false, A = null;
 export const onChange = f => { subs.push(f); };
 export const ping = () => { if (queued) return; queued = true; setTimeout(() => { queued = false; subs.forEach(f => f()); }, 0); };
 export const get = (col, id) => S.data[col]?.get(id) || null;
-export const all = col => [...S.data[col].values()].filter(x => x.status !== 'deleted');
+export const all = col => [...S.data[col].values()].filter(x => x.status !== 'deleted' && !x.gone);
+export const gone = col => [...S.data[col].values()].filter(x => x.status === 'deleted' || x.gone);
 export const live = col => all(col).filter(x => !x.arch);
 export const can = (area, lvl = 1) => !!S.me && (S.me.role === 'owner' || (area === 'vendors' ? (S.me.perms?.purchases >= lvl || (lvl === 1 && S.me.perms?.expenses >= 1)) : (S.me.perms?.[area] || 0) >= lvl));
 export const may = flag => !!S.me && (S.me.role === 'owner' || S.me.perms?.[flag] === 1);
@@ -102,7 +103,7 @@ export const loadFile = async id => {
   const parts = [first.data]; for (let i = 1; i < first.of; i++) { const p = await A.read('files', id + '-' + i); if (!p) return null; parts.push(p.data); }
   return fileMem[id] = `data:${first.type};base64,${parts.join('')}`;
 };
-export const history = (col, ref) => A.history(col, ref);
+export const history = (col, ref, acts) => A.history(col, ref, acts);
 export const auth = new Proxy({}, { get: (_, k) => (...a) => A[k](...a) });
 
 // ---------- backup ----------
@@ -142,7 +143,7 @@ const demoStore = async () => {
     },
     batch: apply, async tx(fn) { const { result, buf } = await txWrap(async (c, id) => clone(box(c).get(id) || null), fn); await apply(buf); return result; },
     async read(c, id) { return box(c).get(id) || null; },
-    async history(col, ref) { return [...extra[logOf(col)].values()].filter(a => !ref || (a.col === col && a.ref === ref)).sort((a, b) => b.at - a.at).slice(0, 300); },
+    async history(col, ref, acts) { return (acts ? [...extra.audit.values(), ...extra.saudit.values()] : [...extra[logOf(col)].values()]).filter(a => acts ? acts.includes(a.act) : !ref || (a.col === col && a.ref === ref)).sort((a, b) => b.at - a.at).slice(0, 300); },
     async dump(c) { return [...box(c).values()]; },
     async wipe() { await new Promise(ok => { const T = db.transaction('docs', 'readwrite'); T.objectStore('docs').clear(); T.oncomplete = ok; }); reset(); Object.values(extra).forEach(m => m.clear()); for (const k in fileMem) delete fileMem[k]; },
     async restore(b) {
@@ -227,9 +228,10 @@ export async function startLive(cfg) {
       ingest(buf); S.synced = Date.now(); return result;
     },
     async read(c, id) { const s = await F.getDoc(ref(c, id)); return s.exists() ? s.data() : null; },
-    async history(col, id) {
-      const c = F.collection(db, logOf(col)), q = id ? F.query(c, F.where('ref', '==', id)) : F.query(c, F.orderBy('at', 'desc'), F.limit(300));
-      return (await F.getDocs(q)).docs.map(d => d.data({ serverTimestamps: 'estimate' })).sort((a, b) => (b.at?.toMillis?.() || 0) - (a.at?.toMillis?.() || 0));
+    async history(col, id, acts) {
+      const from = async (log, ...q) => (await F.getDocs(F.query(F.collection(db, log), ...q))).docs, on = F.where('act', 'in', acts || ['-']);
+      const docs = acts ? [...await from('audit', on, F.limit(300)), ...(isOwner() ? await from('saudit', on, F.limit(300)) : [])] : await (id ? from(logOf(col), F.where('ref', '==', id)) : from(logOf(col), F.orderBy('at', 'desc'), F.limit(300)));
+      return docs.map(d => d.data({ serverTimestamps: 'estimate' })).sort((a, b) => (b.at?.toMillis?.() || 0) - (a.at?.toMillis?.() || 0));
     },
     async dump(c) { return (await F.getDocs(F.collection(db, c))).docs.map(d => ({ ...d.data(), id: d.id })); },
     async restore(b) {
@@ -259,6 +261,7 @@ export async function startLive(cfg) {
       await enter(u);
     },
     async addMember(m) {
+      if (gone('members').some(x => x.email === m.email)) throw new Note('This person was deleted earlier. Open Deleted items and restore them there.');
       let id = m.code;
       if (!id) {
         const a2 = F.initializeApp(cfg, 'staff-' + Date.now()), u2 = F.getAuth(a2);

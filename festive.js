@@ -1,21 +1,27 @@
 // Festival looks: dates, greetings and drawings. The moving full-page layer is in scene.js.
 import { h, raw } from './ui.js';
 import { ls } from './store.js';
-import { today } from './core.js';
+import { today, daysBetween } from './core.js';
 export const FEST = {
   sankranti: ['Makar Sankranti', 'Happy Makar Sankranti'], saraswati: ['Saraswati Puja', 'Happy Saraswati Puja'], shivaratri: ['Maha Shivaratri', 'Happy Maha Shivaratri'], holi: ['Holi', 'Happy Holi'], ramnavami: ['Ram Navami', 'Happy Ram Navami'], rathyatra: ['Rath Yatra', 'Happy Rath Yatra'], rakhi: ['Raksha Bandhan', 'Happy Raksha Bandhan'],
-  janmashtami: ['Janmashtami', 'Happy Janmashtami'], ganesh: ['Ganesh Chaturthi', 'Happy Ganesh Chaturthi'], vishwakarma: ['Vishwakarma Puja', 'Happy Vishwakarma Puja'], durga: ['Durga Puja and Dussehra', 'Happy Durga Puja'], diwali: ['Diwali', 'Happy Diwali'], chhath: ['Chhath Puja', 'Happy Chhath Puja']
+  janmashtami: ['Janmashtami', 'Happy Janmashtami'], ganesh: ['Ganesh Chaturthi', 'Happy Ganesh Chaturthi'], vishwakarma: ['Vishwakarma Puja', 'Happy Vishwakarma Puja'], durga: ['Durga Puja and Dussehra', 'Happy Durga Puja'], diwali: ['Diwali', 'Happy Diwali'], chhath: ['Chhath Puja', 'Happy Chhath Puja'], christmas: ['Christmas', 'Merry Christmas'], newyear: ['New Year', 'Happy New Year']
 };
-// First and last day of each look, for India. Some festivals are kept on two different days in different regions, so both are covered. Add later years in an update.
-const FIXED = [['01-14', '01-15', 'sankranti'], ['09-16', '09-17', 'vishwakarma']];
-const DAYS = [['2027-02-11', '2027-02-11', 'saraswati'], ['2027-03-06', '2027-03-06', 'shivaratri'], ['2027-03-21', '2027-03-23', 'holi'], ['2027-04-15', '2027-04-15', 'ramnavami'], ['2027-07-05', '2027-07-05', 'rathyatra'], ['2027-08-17', '2027-08-17', 'rakhi'], ['2027-08-24', '2027-08-25', 'janmashtami'], ['2027-09-04', '2027-09-05', 'ganesh'], ['2027-10-05', '2027-10-10', 'durga'], ['2027-10-28', '2027-10-30', 'diwali'], ['2027-11-04', '2027-11-05', 'chhath'],
-  ['2028-01-31', '2028-02-01', 'saraswati'], ['2028-02-23', '2028-02-23', 'shivaratri'], ['2028-03-10', '2028-03-12', 'holi'], ['2028-04-03', '2028-04-04', 'ramnavami'], ['2028-06-24', '2028-06-24', 'rathyatra'], ['2028-08-05', '2028-08-05', 'rakhi'], ['2028-08-13', '2028-08-14', 'janmashtami'], ['2028-08-23', '2028-08-24', 'ganesh'], ['2028-09-24', '2028-09-28', 'durga'], ['2028-10-16', '2028-10-18', 'diwali'], ['2028-10-23', '2028-10-24', 'chhath']];
-export const festival = (d = today()) => { const m = d.slice(5); return FIXED.find(x => m >= x[0] && m <= x[1])?.[2] || DAYS.find(x => d >= x[0] && d <= x[1])?.[2] || ''; };
-export const nextFest = (d = today()) => { const y = +d.slice(0, 4), a = [...DAYS, ...[y, y + 1].flatMap(n => FIXED.map(x => [`${n}-${x[0]}`, `${n}-${x[1]}`, x[2]]))].filter(x => x[0] > d).sort((a, b) => a[0].localeCompare(b[0])); return a[0]; };
+// First and last day of each festival, for India. Some are kept on two different days in different regions, so both are covered. Add later years in an update.
+const FIXED = [['01-01', '01-01', 'newyear'], ['01-14', '01-15', 'sankranti'], ['09-17', '09-17', 'vishwakarma'], ['12-25', '12-25', 'christmas']];
+const DAYS = [['2027-02-11', '2027-02-11', 'saraswati'], ['2027-03-06', '2027-03-06', 'shivaratri'], ['2027-03-22', '2027-03-23', 'holi'], ['2027-04-15', '2027-04-15', 'ramnavami'], ['2027-07-05', '2027-07-05', 'rathyatra'], ['2027-08-17', '2027-08-17', 'rakhi'], ['2027-08-24', '2027-08-25', 'janmashtami'], ['2027-09-04', '2027-09-04', 'ganesh'], ['2027-10-05', '2027-10-09', 'durga'], ['2027-10-29', '2027-10-29', 'diwali'], ['2027-11-04', '2027-11-05', 'chhath'],
+  ['2028-01-31', '2028-02-01', 'saraswati'], ['2028-02-23', '2028-02-23', 'shivaratri'], ['2028-03-11', '2028-03-12', 'holi'], ['2028-04-03', '2028-04-04', 'ramnavami'], ['2028-06-24', '2028-06-24', 'rathyatra'], ['2028-08-05', '2028-08-05', 'rakhi'], ['2028-08-13', '2028-08-14', 'janmashtami'], ['2028-08-23', '2028-08-23', 'ganesh'], ['2028-09-24', '2028-09-28', 'durga'], ['2028-10-17', '2028-10-17', 'diwali'], ['2028-10-23', '2028-10-24', 'chhath']];
+// In Auto, a look starts this many days before the festival and stops when its last day is over.
+export const LEAD = 3;
+const near = d => { const y = +d.slice(0, 4); return [...DAYS, ...[y, y + 1].flatMap(n => FIXED.map(x => [`${n}-${x[0]}`, `${n}-${x[1]}`, x[2]]))]; };
+export const festival = (d = today()) => near(d).find(x => d >= x[0] && d <= x[1])?.[2] || '';
+// What Auto shows on a day: the festival itself, or the next one if it is close. days = 0 on the festival.
+export const autoFest = (d = today()) => { const k = festival(d); if (k) return { k, days: 0 }; const n = near(d).map(x => [x[2], daysBetween(d, x[0])]).filter(x => x[1] > 0 && x[1] <= LEAD).sort((a, b) => a[1] - b[1])[0]; return n ? { k: n[0], days: n[1] } : { k: '', days: 0 }; };
+export const nextFest = (d = today()) => near(d).filter(x => x[0] > d).sort((a, b) => a[0].localeCompare(b[0]))[0];
 export const greeting = d => { const f = festival(d); return f ? FEST[f][1] : ''; };
 // The person's choice for this device: automatic by date, off, or one look all the time.
 export const festPick = () => { const v = ls.get('fest'); return v === 'off' || FEST[v] ? v : ls.get('festive') === false && v == null ? 'off' : 'auto'; };
-export const festNow = () => { const p = festPick(); return p === 'off' ? '' : p === 'auto' ? festival() : p; };
+export const festNow = () => { const p = festPick(); return p === 'off' ? '' : p === 'auto' ? autoFest().k : p; };
+const wish = k => { const a = festPick() === 'auto' ? autoFest() : { days: 0 }; return a.k === k && a.days ? `${FEST[k][0]} ${a.days === 1 ? 'is tomorrow' : `in ${a.days} days`}` : FEST[k][1]; };
 
 // Small drawings on a 64 x 64 square, used in the strip and in the moving layer.
 const rep = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join('');
@@ -52,6 +58,13 @@ export const SP = {
   soop: () => `<path d="M6 22 58 14 52 48Q32 58 10 48z" fill="#d9a35a"/><path d="M6 22 58 14M9 32 56 25M10 41 54 36" stroke="#9a6a2a" stroke-width="2"/><circle cx="25" cy="30" r="7" fill="#ff7a1a"/><circle cx="38" cy="31" r="7" fill="#ffc21a"/><circle cx="31" cy="41" r="6" fill="#e0303a"/>`,
   veena: () => `<path d="M14 50 52 8" stroke="#8a4a1a" stroke-width="5" stroke-linecap="round"/><circle cx="16" cy="48" r="12" fill="#c8661a"/><circle cx="16" cy="48" r="5" fill="#ffd97a"/><circle cx="50" cy="12" r="8" fill="#d9833a"/><path d="M18 45 51 9M21 48 53 12" stroke="#fff3c4" stroke-width="1"/>`,
   book: () => `<path d="M2 14Q18 6 32 15 46 6 62 14V52Q46 44 32 53 18 44 2 52z" fill="#fffdf6" stroke="#b98a2a" stroke-width="2.4"/><path d="M32 15V53M9 23q9-4 17 0M9 31q9-4 17 0M38 23q9-4 17 0M38 31q9-4 17 0" stroke="#c9a85a" stroke-width="2" fill="none"/>`,
+  tree: () => `<path d="M32 3 47 24H40L54 42H45L60 57H4L19 42H10L24 24H17z" fill="#2f9e5f"/><rect x="27" y="56" width="10" height="8" fill="#8a5a34"/><path d="M32 0l2.6 5.4 6 .8-4.4 4 1.2 5.8-5.4-3-5.4 3 1.2-5.8-4.4-4 6-.8z" fill="#ffd34d"/><circle cx="26" cy="33" r="3.2" fill="#ff5a4f"/><circle cx="39" cy="37" r="3.2" fill="#ffd34d"/><circle cx="20" cy="50" r="3.2" fill="#5aa9ff"/><circle cx="34" cy="50" r="3.2" fill="#ff5a4f"/><circle cx="47" cy="51" r="3.2" fill="#ffd34d"/>`,
+  flake: c => `<g stroke="${c}" stroke-width="4" stroke-linecap="round" fill="none">${rep(6, k => `<path d="M32 32V6M32 15l-7-6M32 15l7-6M32 24l-6-5M32 24l6-5" transform="rotate(${k * 60} 32 32)"/>`)}</g>`,
+  bauble: c => `<path d="M32 2v9" stroke="#b8902f" stroke-width="2.4"/><rect x="26" y="10" width="12" height="8" rx="2" fill="#ffd34d"/><circle cx="32" cy="38" r="21" fill="${c}"/><path d="M12 34q20 10 40 0v8q-20 10-40 0z" fill="#fff" opacity=".55"/><circle cx="24" cy="29" r="4.5" fill="#fff" opacity=".6"/>`,
+  bell: () => `<path d="M32 6c14 0 17 12 18 25 1 9 4 11 7 15H7c3-4 6-6 7-15C15 18 18 6 32 6z" fill="#ffc23a"/><path d="M7 46h50v4H7z" fill="#d98a1a"/><circle cx="32" cy="55" r="6" fill="#d98a1a"/><path d="M20 8c4-8 9-4 12 0 3-4 8-8 12 0-4 6-9 5-12 1-3 4-8 5-12-1z" fill="#e0303a"/>`,
+  gift: c => `<path d="M8 26h48v34H8z" fill="${c}"/><path d="M4 17h56v11H4z" fill="${c}"/><path d="M4 17h56v3H4z" fill="#fff" opacity=".28"/><path d="M27 17h10v43H27z" fill="#ffe08a"/><path d="M32 17C22 0 9 7 18 17zM32 17C42 0 55 7 46 17z" fill="#ffe08a"/>`,
+  balloon: c => `<path d="M32 2c13 0 20 9 20 20S42 44 32 44 12 33 12 22 19 2 32 2z" fill="${c}"/><path d="M28 48h8l-4-5z" fill="${c}"/><path d="M32 48q6 6 0 15" stroke="#9a9aa5" stroke-width="1.8" fill="none"/><ellipse cx="24" cy="15" rx="4" ry="7" fill="#fff" opacity=".45" transform="rotate(25 24 15)"/>`,
+  ribbon: c => `<path d="M12 6q22 8 6 20t10 18 18 14" stroke="${c}" stroke-width="7" stroke-linecap="round" fill="none"/>`,
   splash: c => `<g fill="${c}"><circle cx="32" cy="32" r="17"/><circle cx="50" cy="20" r="7"/><circle cx="15" cy="17" r="6"/><circle cx="13" cy="46" r="7"/><circle cx="46" cy="50" r="8"/><circle cx="59" cy="37" r="3.6"/><circle cx="31" cy="6" r="4"/><circle cx="29" cy="59" r="3.6"/></g>`
 };
 // The strip at the top of every page: [drawing, centre x, centre y, size, movement]
@@ -62,7 +75,9 @@ const STRIP = {
   ramnavami: [...L(['flag', 'lotus', 'flag', 'lotus', 'flag', 'lotus', 'flag'], 50, 590, 46, 56, 62, 'sway'), ['bow', 710, 50, 92, 'bob']], rathyatra: [...L(Array(7).fill('marigold'), 40, 500, 30, 68, 40, 'spin'), ['wheel', 580, 52, 76, 'spin'], ['rath', 700, 48, 98, 'bob']],
   rakhi: [...L(Array(9).fill('rakhi'), 50, 750, 34, 62, 62, 'bob')], janmashtami: [...L(['feather', 'pot', 'feather', 'feather', 'pot', 'feather', 'feather', 'pot', 'feather'], 46, 750, 42, 56, 68, 'sway')],
   ganesh: [...L(['hibiscus', 'modak', 'hibiscus', 'modak', 'hibiscus', 'modak', 'hibiscus', 'modak', 'hibiscus'], 46, 750, 38, 60, 56, 'bob')], vishwakarma: [...L(['gear1', 'gear2', 'gear1', 'gear2', 'gear1'], 50, 480, 36, 62, 72, 'spin'), ...L(['kite1', 'kite3', 'kite2'], 570, 750, 34, 60, 56, 'sway')],
-  durga: [...L(Array(10).fill('kash'), 30, 420, 58, 46, 84, 'sway'), ...L(Array(5).fill('shiuli'), 480, 640, 32, 66, 40, 'spin'), ['lotus', 726, 54, 82, 'bob']], diwali: [...L(Array(9).fill('diya'), 45, 755, 60, 44, 58, 'bob')], chhath: [['sun', 700, 44, 104, 'spin'], ...L(['diya', 'soop', 'diya', 'soop', 'diya', 'soop', 'diya'], 50, 600, 56, 48, 60, 'bob')]
+  durga: [...L(Array(10).fill('kash'), 30, 420, 58, 46, 84, 'sway'), ...L(Array(5).fill('shiuli'), 480, 640, 32, 66, 40, 'spin'), ['lotus', 726, 54, 82, 'bob']], diwali: [...L(Array(9).fill('diya'), 45, 755, 60, 44, 58, 'bob')], chhath: [['sun', 700, 44, 104, 'spin'], ...L(['diya', 'soop', 'diya', 'soop', 'diya', 'soop', 'diya'], 50, 600, 56, 48, 60, 'bob')],
+  christmas: [...L(['bauble:#ff5a4f', 'flake:#ffffff', 'bauble:#ffd34d', 'flake:#dff1ff', 'bauble:#4fd08a', 'flake:#ffffff', 'bauble:#5aa9ff', 'flake:#dff1ff'], 200, 540, 32, 62, 42, 'sway'), ['bell', 600, 48, 62, 'sway'], ['gift:#e0457b', 668, 58, 56, 'bob'], ['tree', 744, 50, 92, 'bob'], ['bauble:#4fd08a', 40, 34, 44, 'sway'], ['flake:#ffffff', 90, 66, 38, 'spin'], ['bauble:#ff5a4f', 145, 34, 42, 'sway']],
+  newyear: [...L(['balloon:#ff5a7a', 'star:#ffd34d', 'balloon:#5aa9ff', 'star:#ffd34d', 'balloon:#ffc21a', 'star:#ffffff', 'balloon:#4fd08a', 'star:#ffd34d', 'balloon:#c79bff', 'star:#ffffff', 'balloon:#ff7a1a'], 46, 750, 44, 56, 58, 'bob')]
 };
 const art = k => { const [n, c] = k.split(':'); return SP[n](c); };
-export const banner = (k = festNow()) => k ? h`<div class="fest f-${k}" role="img" aria-label="${FEST[k][1]}">${raw(`<svg viewBox="0 0 800 100" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${STRIP[k].map(([n, x, y, s, m], i) => `<g class="m-${m}" style="transform-origin:${x.toFixed(0)}px ${y}px;animation-delay:-${(i * .7).toFixed(1)}s"><svg x="${(x - s / 2).toFixed(1)}" y="${y - s / 2}" width="${s}" height="${s}" viewBox="0 0 64 64">${art(n)}</svg></g>`).join('')}</svg>`)}<b>${FEST[k][1]}</b></div>` : '';
+export const banner = (k = festNow()) => k ? h`<div class="fest f-${k}" role="img" aria-label="${wish(k)}">${raw(`<svg viewBox="0 0 800 100" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${STRIP[k].map(([n, x, y, s, m], i) => `<g class="m-${m}" style="transform-origin:${x.toFixed(0)}px ${y}px;animation-delay:-${(i * .7).toFixed(1)}s"><svg x="${(x - s / 2).toFixed(1)}" y="${y - s / 2}" width="${s}" height="${s}" viewBox="0 0 64 64">${art(n)}</svg></g>`).join('')}</svg>`)}<b>${wish(k)}</b></div>` : '';

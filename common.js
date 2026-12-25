@@ -1,6 +1,6 @@
 // Pieces shared by the pages: lists, pickers and the forms for clients, services, screens and vendors.
-import { h, $, $$, icon, btn, pill, sheet, formSheet, field, pick, toast, A, ask, empty, run, setErr } from './ui.js';
-import { all, live, get, put, can, may, settings, profile, history, Note, S, saveFile, loadFile } from './store.js';
+import { h, $, $$, icon, btn, pill, sheet, formSheet, field, pick, toast, A, ask, empty, run, setErr, menu } from './ui.js';
+import { all, live, get, put, can, may, isOwner, settings, profile, history, Note, S, ls, saveFile, loadFile } from './store.js';
 import { pin, tryPin } from './device.js';
 import { stateOpts, stateName, gstinError, panError, uid, bpsStr, rs, today, stamp, STATES, fdate, VERT } from './core.js';
 export const go = to => new Promise(r => { if (location.hash === to) return r(); addEventListener('hashchange', () => r(), { once: true }); location.hash = to; });
@@ -89,7 +89,41 @@ export const pickParty = async (kind, filter) => {
   const r = await pick({ title: `Select ${one}`, ph: 'Search by name, phone, city or GSTIN', items: live(kind).filter(filter || (() => true)).sort(byName).map(c => ({ id: c.id, title: c.name, sub: [c.contact, c.phone, c.city].filter(Boolean).join(' · '), find: c.gstin })), add: edit && !filter ? `Add new ${one}` : '', none: `No ${one} added yet.` });
   return r === 'new' ? partyForm(kind) : r;
 };
-export const archive = async (col, x, on) => { await put(col, { ...x, arch: on }, on ? 'Archived' : 'Restored'); toast(on ? `${x.name || x.label} archived.` : `${x.name || x.label} restored.`, on ? { undo: () => put(col, { ...get(col, x.id), arch: false }, 'Restored') } : {}); };
+export const archive = async (col, x, on) => { await put(col, { ...x, arch: on }, on ? 'Archived' : 'Unarchived'); toast(on ? `${x.name || x.label} archived.` : `${x.name || x.label} is in use again.`, on ? { undo: () => put(col, { ...get(col, x.id), arch: false }, 'Unarchived') } : {}); };
 A.archive = el => { const [c, id] = el.dataset.id.split(':'); return archive(c, get(c, id), !get(c, id).arch); };
-export const archBtn = (col, x) => btn(x.arch ? 'Restore' : 'Archive', 'archive', { icon: x.arch ? 'archive-restore' : 'archive', id: col + ':' + x.id });
+// ---------- delete and restore ----------
+// Nothing is erased. A deleted record is hidden everywhere, keeps the name, time and reason, and can be restored from Deleted items.
+export const KIND = { clients: ['Client', 'master'], services: ['Service', 'master'], screens: ['Screen', 'master'], vendors: ['Vendor', 'purchases'], purchases: ['Draft vendor bill', 'purchases'], quotes: ['Quotation', 'quotes'], invoices: ['Draft invoice', 'invoices'], expenses: ['Expense', 'expenses'], banks: ['Bank account', 'settings'], terms: ['Terms', 'settings'], members: ['User', ''], staff: ['Staff', ''], swork: ['Staff work', ''], sslips: ['Salary', ''] };
+export const canDel = col => may('del') && (KIND[col][1] ? can(KIND[col][1], 2) : isOwner());
+export const nameOf = (col, x) => col === 'expenses' ? [x.cat, x.payee].filter(Boolean).join(', ') + `, ${rs(x.amount)}` : col === 'sslips' ? `${x.person?.name || 'Staff'}, ${x.month}` : ['quotes', 'invoices', 'purchases'].includes(col) ? [x.no || x.billNo || 'Draft', x.client?.name || get('clients', x.clientId)?.name || get('vendors', x.vendorId)?.name].filter(Boolean).join(', ') : x.name || x.label || x.title || '';
+const why = (col, x) => {
+  const used = (cols, key) => cols.some(c => all(c).some(d => d[key] === x.id));
+  if (col === 'clients' && used(['quotes', 'invoices', 'payments', 'credits'], 'clientId')) return 'This client has quotations, invoices or payments. Archive the client instead, so that those records stay complete.';
+  if (col === 'vendors' && used(['purchases', 'vpays'], 'vendorId')) return 'This vendor has bills or payments. Archive the vendor instead, so that those records stay complete.';
+  if (col === 'quotes' && x.status !== 'draft') return x.rev > 0 || x.next || x.status === 'revised' ? 'This quotation has more than one version. Mark it as rejected instead.' : !['final', 'accepted', 'rejected'].includes(x.status) ? 'An invoice was made from this quotation, so it must stay in the records.' : '';
+  if (['invoices', 'purchases'].includes(col) && x.status !== 'draft') return 'A finalised document is never deleted. Cancel it instead, so that its number stays in the records.';
+  if (col === 'expenses' && x.status !== 'final') return 'A cancelled expense stays in the records.';
+  if (col === 'members' && x.id === S.uid) return 'You cannot delete your own account.';
+  if (col === 'staff' && (used(['spays', 'sslips'], 'staffId'))) return 'This person has salary or payments. Use "Mark as left" instead, so that those records stay complete.';
+  if (col === 'swork' && all('spays').some(p => p.status === 'final' && p.workId === x.id)) return 'A payment was made for this work. Reverse the payment first.';
+  return '';
+};
+export const restore = async (col, id) => { const x = get(col, id); await put(col, { ...x, gone: '', goneBy: '', goneWhy: '', ...(x.status === 'deleted' ? { status: ['quotes', 'invoices', 'purchases'].includes(col) ? 'draft' : 'final' } : {}) }, 'Restored', nameOf(col, x)); toast(`${nameOf(col, x)} restored.${col === 'members' ? ' To let this person sign in again, open Users and give access.' : ''}`); };
+A.del = async el => {
+  const [col, id] = el.dataset.id.split(':'), x = get(col, id), stop = why(col, x), name = nameOf(col, x);
+  if (stop) { await ask({ title: 'This cannot be deleted', text: stop, ok: 'OK', cancel: false }); return; }
+  const r = await ask({ title: 'Delete this record?', text: h`<p><b>${KIND[col][0]}: ${name}</b></p><p>${col === 'members' ? 'The access of this person ends at once. ' : ''}It moves to Deleted items with your name and the time, and can be restored from there.</p>`, ok: 'Delete', danger: true, fields: [{ k: 'why', l: 'Reason (optional)', w: 2, max: 200 }] }); if (!r) return;
+  await put(col, { ...x, gone: Date.now(), goneBy: S.me.name, goneWhy: r.why, ...(x.status === 'draft' ? { status: 'deleted' } : {}), ...(col === 'members' ? { active: false } : {}) }, 'Deleted', name + (r.why ? ': ' + r.why : ''));
+  if (x.status === 'draft') ls.set(`draft-${col}-${id}`, null); if (location.hash.includes(id)) await go({ clients: '#/clients', vendors: '#/vendors', quotes: '#/quotes', invoices: '#/invoices', purchases: '#/purchases', expenses: '#/expenses', staff: '#/staff' }[col] || '#/home');
+  toast(`${name} deleted.`, { undo: () => restore(col, id) });
+};
+export const delBtn = (col, id) => canDel(col) ? btn('Delete', 'del', { icon: 'trash-2', id: col + ':' + id }) : '';
+export const delItem = col => canDel(col) ? [['del', 'Delete', 'trash-2', 'Moves to Deleted items and can be restored']] : [];
+// One button for the less used actions of a record.
+A.recMore = async el => {
+  const [col, id] = el.dataset.id.split(':'), x = get(col, id), ed = can(KIND[col][1], 2), it = { dataset: { id: el.dataset.id } };
+  const m = await menu(nameOf(col, x), [...(ed && col !== 'expenses' ? [['arch', x.arch ? 'Unarchive' : 'Archive', x.arch ? 'archive-restore' : 'archive', x.arch ? '' : 'Hidden from new documents. Old documents do not change.']] : []), ...(ed && col === 'expenses' && x.status === 'final' && may('cancel') ? [['cancel', 'Cancel expense', 'ban', 'Stays in the records, marked as cancelled']] : []), ...(may('audit') ? [['hist', 'History', 'history']] : []), ...delItem(col)]);
+  if (m === 'arch') return A.archive(it); if (m === 'hist') return A.history(it); if (m === 'cancel') return A.cancelExp({ dataset: { id } }); if (m === 'del') return A.del(it);
+};
+export const moreBtn = (col, id) => can(KIND[col][1], 2) || may('audit') || canDel(col) ? btn('More', 'recMore', { icon: 'ellipsis', id: col + ':' + id }) : '';
 export { h, $, $$, icon, btn, pill, sheet, formSheet, field, pick, toast, A, ask, empty, run, stateOpts, stateName, rs, fdate, today, uid };

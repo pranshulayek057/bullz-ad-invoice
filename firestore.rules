@@ -14,6 +14,9 @@ service cloud.firestore {
     function mine() { return request.resource.data.by == request.auth.uid && request.resource.data.upd == request.time; }
     function changed(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
     function st() { return request.resource.data.status; }
+    // Deleting only hides a record. It needs the delete permission, and changes nothing else in the record.
+    function sameGone() { return request.resource.data.get('gone', '') == resource.data.get('gone', ''); }
+    function delOnly() { return may('del') && mine() && changed(['gone', 'goneBy', 'goneWhy', 'upd', 'by', 'byName']); }
     // An official number must be exactly the next one, and belongs to this record only.
     function numbered(series, id) {
       return request.resource.data.seq == getAfter(/databases/$(db)/documents/counters/$(series)).data.last
@@ -55,23 +58,28 @@ service cloud.firestore {
     }
     match /clients/{id} {
       allow read: if active();
-      allow create, update: if restoring() || (can('master', 2) && mine());
+      allow create: if restoring() || (can('master', 2) && mine());
+      allow update: if restoring() || (can('master', 2) && ((mine() && sameGone()) || delOnly()));
     }
     match /services/{id} {
       allow read: if active();
-      allow create, update: if restoring() || (can('master', 2) && mine());
+      allow create: if restoring() || (can('master', 2) && mine());
+      allow update: if restoring() || (can('master', 2) && ((mine() && sameGone()) || delOnly()));
     }
     match /screens/{id} {
       allow read: if active();
-      allow create, update: if restoring() || (can('master', 2) && mine());
+      allow create: if restoring() || (can('master', 2) && mine());
+      allow update: if restoring() || (can('master', 2) && ((mine() && sameGone()) || delOnly()));
     }
     match /banks/{id} {
       allow read: if active();
-      allow create, update: if restoring() || (can('settings', 2) && mine());
+      allow create: if restoring() || (can('settings', 2) && mine());
+      allow update: if restoring() || (can('settings', 2) && ((mine() && sameGone()) || delOnly()));
     }
     match /terms/{id} {
       allow read: if active();
-      allow create, update: if restoring() || (can('settings', 2) && mine());
+      allow create: if restoring() || (can('settings', 2) && mine());
+      allow update: if restoring() || (can('settings', 2) && ((mine() && sameGone()) || delOnly()));
     }
     match /quotes/{id} {
       allow read: if can('quotes', 1);
@@ -79,19 +87,22 @@ service cloud.firestore {
         && (draftOk() || (st() == 'final' && (request.resource.data.rev > 0 ? revisionOk() : numbered(request.resource.data.vertical, id)))));
       allow update: if mine() && (
         (resource.data.status == 'draft' && can('quotes', 2)
-          && (draftOk() || st() == 'deleted' || (st() == 'final' && (request.resource.data.rev > 0 ? revisionOk() : numbered(request.resource.data.vertical, id)))))
+          && (draftOk() || (st() == 'deleted' && may('del')) || (st() == 'final' && (request.resource.data.rev > 0 ? revisionOk() : numbered(request.resource.data.vertical, id)))))
         || (!(resource.data.status in ['draft', 'deleted']) && can('quotes', 2) && !(st() in ['draft', 'deleted']) && changed(['status', 'sent', 'reason', 'next', 'validTill', 'renewed', 'upd', 'by', 'byName']))
-        || (!(resource.data.status in ['draft', 'deleted']) && can('invoices', 2) && !(st() in ['draft', 'deleted']) && changed(['status', 'billed', 'billedDisc', 'invs', 'upd', 'by', 'byName'])));
+        || (!(resource.data.status in ['draft', 'deleted']) && can('invoices', 2) && !(st() in ['draft', 'deleted']) && changed(['status', 'billed', 'billedDisc', 'invs', 'upd', 'by', 'byName']))
+        || (resource.data.status == 'deleted' && draftOk() && can('quotes', 2) && may('del'))
+        || (resource.data.status in ['final', 'accepted', 'rejected'] && can('quotes', 2) && delOnly()));
     }
     match /invoices/{id} {
       allow read: if can('invoices', 1);
       allow create: if restoring() || (can('invoices', 2) && mine() && (draftOk() || (st() == 'final' && numbered('invoice', id))));
       allow update: if mine() && (
-        (resource.data.status == 'draft' && can('invoices', 2) && (draftOk() || st() == 'deleted' || (st() == 'final' && numbered('invoice', id))))
+        (resource.data.status == 'draft' && can('invoices', 2) && (draftOk() || (st() == 'deleted' && may('del')) || (st() == 'final' && numbered('invoice', id))))
         || (resource.data.status == 'final' && can('payments', 2) && changed(['paid', 'upd', 'by', 'byName']))
         || (resource.data.status == 'final' && can('invoices', 2) && changed(['credited', 'creditedLines', 'irn', 'sent', 'upd', 'by', 'byName']))
         || (resource.data.status == 'final' && st() == 'cancelled' && can('invoices', 2) && may('cancel')
-          && resource.data.paid == 0 && resource.data.credited == 0 && changed(['status', 'cancel', 'upd', 'by', 'byName'])));
+          && resource.data.paid == 0 && resource.data.credited == 0 && changed(['status', 'cancel', 'upd', 'by', 'byName']))
+        || (resource.data.status == 'deleted' && draftOk() && can('invoices', 2) && may('del')));
     }
     match /credits/{id} {
       allow read: if can('invoices', 1);
@@ -107,15 +118,17 @@ service cloud.firestore {
     }
     match /vendors/{id} {
       allow read: if can('purchases', 1) || can('expenses', 1);
-      allow create, update: if restoring() || (can('purchases', 2) && mine());
+      allow create: if restoring() || (can('purchases', 2) && mine());
+      allow update: if restoring() || (can('purchases', 2) && ((mine() && sameGone()) || delOnly()));
     }
     match /purchases/{id} {
       allow read: if can('purchases', 1);
       allow create: if restoring() || (can('purchases', 2) && mine() && (draftOk() || (st() == 'final' && numbered('purchase', id))));
       allow update: if mine() && can('purchases', 2) && (
-        (resource.data.status == 'draft' && (draftOk() || st() == 'deleted' || (st() == 'final' && numbered('purchase', id))))
+        (resource.data.status == 'draft' && (draftOk() || (st() == 'deleted' && may('del')) || (st() == 'final' && numbered('purchase', id))))
         || (resource.data.status == 'final' && changed(['paid', 'files', 'upd', 'by', 'byName']))
-        || (resource.data.status == 'final' && st() == 'cancelled' && may('cancel') && resource.data.paid == 0 && changed(['status', 'cancel', 'upd', 'by', 'byName'])));
+        || (resource.data.status == 'final' && st() == 'cancelled' && may('cancel') && resource.data.paid == 0 && changed(['status', 'cancel', 'upd', 'by', 'byName']))
+        || (resource.data.status == 'deleted' && draftOk() && may('del')));
     }
     match /vpays/{id} {
       allow read: if can('purchases', 1);
@@ -125,7 +138,7 @@ service cloud.firestore {
     match /expenses/{id} {
       allow read: if can('expenses', 1);
       allow create: if restoring() || (can('expenses', 2) && mine());
-      allow update: if can('expenses', 2) && mine() && resource.data.status == 'final' && (st() == 'final' || (st() == 'cancelled' && may('cancel')));
+      allow update: if can('expenses', 2) && resource.data.status == 'final' && ((mine() && sameGone() && (st() == 'final' || (st() == 'cancelled' && may('cancel')))) || delOnly());
     }
     match /files/{id} {
       allow get: if active() && (resource.data.area == 'public' || can(resource.data.area, 1));

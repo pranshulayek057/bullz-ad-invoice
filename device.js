@@ -72,9 +72,12 @@ A.installHide = () => { ls.set('installSeen', 1); toast('You can install it late
 // ---------- updates ----------
 // Updates are compulsory. They install at once when nothing is being typed, and otherwise after a short countdown.
 const GRACE = 60, GRACE_FORM = 180;
+// Shown on Home only when the new version is really running, until the person closes it.
+export const newsCard = () => ls.get('news') !== self.APP_VERSION ? '' : h`<section class="card news"><header><h2>${icon('circle-check')}<span>Updated to version ${self.APP_VERSION}</span></h2><button type="button" class="ib" data-a="newsHide" aria-label="Close">${icon('x')}</button></header><ul class="probs">${self.APP_CHANGES.map(c => h`<li>${c}</li>`)}</ul></section>`;
+A.newsHide = () => { ls.set('news', null); ping(); };
 export const startUpdates = async () => {
   const v = self.APP_VERSION, old = ls.get('version');
-  if (old !== v) { ls.set('version', v); if (old) setTimeout(() => sheet({ title: `Updated to version ${v}`, size: 'small', body: h`<p class="lead">The update installed by itself. What changed:</p><ul class="probs">${self.APP_CHANGES.map(c => h`<li>${c}</li>`)}</ul>`, foot: h`<button type="button" class="btn main" data-close>OK</button>` }), 900); }
+  if (old !== v) { ls.set('version', v); if (old) { ls.set('news', v); if (!/^#?\/?(home)?$/.test(location.hash.replace('#/', '#'))) setTimeout(() => toast(`The app is now version ${v}. See Home for what changed.`, { ms: 6000 }), 1500); } }
   if (!('serviceWorker' in navigator)) return;
   let had = !!navigator.serviceWorker.controller, since = 0, limit = 0, typed = 0, checked = 0, going = false;
   const typing = () => !!document.activeElement?.matches?.('input,textarea,select') && !locked, form = () => isDirty();

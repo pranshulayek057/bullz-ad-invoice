@@ -94,7 +94,7 @@ export const finaliseInvoice = d => {
   const x = freeze(d);
   return tx(async t => {
     const cur = await t.get('invoices', d.id); if (cur && cur.status !== 'draft') throw new Note('This invoice is already finalised.');
-    const q = d.quoteId ? await t.get('quotes', d.quoteId) : null; let qp = null;
+    const q = d.quoteId ? await t.get('quotes', d.quoteId) : null; let qp = null; if (q?.gone) throw new Note('This quotation was deleted. Restore it from Deleted items first.');
     if (d.quoteId) {
       if (!q || !['final', 'accepted', 'part-billed'].includes(q.status)) throw new Note(q?.status === 'billed' ? `Quotation ${q.no} is already billed (${q.invs.map(i => i.no).join(', ')}).` : 'This quotation was revised, rejected or cancelled. Open its latest version and bill from there.');
       const billed = { ...q.billed };

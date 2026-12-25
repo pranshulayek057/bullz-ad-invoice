@@ -16,6 +16,7 @@ const FESTIVE = {
   rakhi: [['rakhi', 13, 50, 92, 'spin'], ['petal', 26, 12, 24, 'fall', ['#e2394a', '#ffb52e', '#ff9dc0']], ['glow', 26, 6, 14, 'rise', ['#ffd97a']]], janmashtami: [['feather', 20, 34, 66, 'fall'], ['pot', 5, 60, 96, 'float'], ['glow', 34, 5, 13, 'fly', ['#8fe0ff', '#ffd97a']]],
   ganesh: [['hibiscus', 18, 28, 50, 'fall'], ['modak', 12, 30, 52, 'fall'], ['marigold', 10, 22, 36, 'fall'], ['glow', 26, 6, 14, 'rise', ['#ffb35c']]], vishwakarma: [['gear1', 7, 60, 130, 'spin'], ['gear2', 6, 44, 96, 'spin'], ['kite1', 3, 44, 74, 'drift'], ['kite2', 3, 44, 74, 'drift'], ['kite3', 3, 44, 74, 'drift']],
   durga: [['shiuli', 36, 18, 34, 'fall'], ['kash', 12, 50, 92, 'drift'], ['lotus', 4, 56, 90, 'float'], ['glow', 20, 6, 14, 'rise', ['#ffb35c']]], diwali: [['burst', 5, 70, 150, 'burst', ['#ffd34d', '#ff7a5a', '#6fc3ff', '#c79bff', '#5ee0a0', '#ff9ad0']], ['lantern', 11, 34, 68, 'rise'], ['diya', 8, 40, 66, 'float'], ['glow', 46, 5, 14, 'rise', ['#ffc21a', '#ff9d3a']]],
+  christmas: [['flake', 34, 12, 34, 'fall', ['#ffffff', '#cfe9ff']], ['bauble', 9, 34, 60, 'float', ['#ff5a4f', '#ffd34d', '#4fd08a', '#5aa9ff']], ['tree', 3, 80, 130, 'float'], ['gift', 4, 40, 64, 'float', ['#e0457b', '#3b82d6']], ['bell', 4, 40, 62, 'float'], ['glow', 40, 5, 12, 'twinkle', ['#ffd97a', '#ff9a8a', '#a8f0c8']]], newyear: [['burst', 6, 70, 160, 'burst', ['#ffd34d', '#ff7a5a', '#6fc3ff', '#c79bff', '#5ee0a0', '#ff9ad0']], ['balloon', 14, 40, 74, 'rise', ['#ff5a7a', '#5aa9ff', '#ffc21a', '#4fd08a', '#c79bff', '#ff7a1a']], ['ribbon', 26, 12, 24, 'fall', ['#ff5a7a', '#5aa9ff', '#ffc21a', '#4fd08a']], ['star', 6, 24, 44, 'spin', ['#ffd34d']], ['glow', 34, 5, 13, 'twinkle', ['#ffe9a8', '#ffffff']]],
   chhath: [['sun', 2, 150, 230, 'spin'], ['diya', 12, 40, 70, 'float'], ['soop', 4, 56, 84, 'float'], ['marigold', 14, 22, 38, 'fall'], ['glow', 26, 6, 14, 'rise', ['#ffb35c']]]
 };
 const R = (a, b) => a + Math.random() * (b - a), pickOf = a => a[Math.floor(Math.random() * a.length)], sprites = new Map(), TAU = Math.PI * 2;
@@ -30,7 +31,7 @@ const place = (p, start) => {
 const build = () => {
   const [th, f] = key.split('|'), list = FESTIVE[f] || THEME[th] || THEME.dark, size = Math.min(1.5, Math.max(.34, W * H / 1296000)) * (weak ? .6 : 1); parts = [];
   for (const [n, count, lo, hi, m, cols] of list) for (let i = 0, k = n === 'shoot' ? count : Math.max(1, Math.round(count * (hi > 200 ? Math.max(.7, size) : size))); i < k; i++) {
-    const c = cols ? cols[i % cols.length] : '', p = { n, m: m || n, c, s: R(lo || 0, hi || 0), w: R(.35, 1.1), amp: R(12, 40), r: R(-.7, .7), cols, front: hi <= 100 && i % 5 === 0 && m !== 'float' };
+    const c = cols ? n === 'flake' && ['light', 'rose'].includes(th) ? '#8fc4ea' : cols[i % cols.length] : '', p = { n, m: m || n, c, s: R(lo || 0, hi || 0), w: R(.35, 1.1), amp: R(12, 40), r: R(-.7, .7), cols, front: hi <= 100 && i % 5 === 0 && m !== 'float' };
     if (W < 700 && n !== 'glow') p.s *= hi > 100 ? .66 : .78;
     p.v = m === 'fall' ? R(20, 52) : m === 'rise' ? R(16, 46) : m === 'drift' ? R(14, 38) * (i % 3 ? 1 : -1) : R(4, 10); p.big = n === 'glow' && lo >= 200; p.img = n === 'glow' ? glow(c) : ['puff', 'burst', 'shoot'].includes(n) ? null : sprite(n, c); place(p, true); parts.push(p);
   }
@@ -52,7 +53,7 @@ const draw = (g, p, alpha) => {
 };
 const frame = d => {
   for (const v of [back, front]) { const g = v.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, v.width, v.height); }
-  const b = back.getContext('2d'), f = front.getContext('2d'); for (const p of parts) { if (d) step(p, d); draw(p.front ? f : b, p, p.front ? .42 : p.n === 'glow' ? .85 : W < 900 ? .55 : .74); }
+  const b = back.getContext('2d'), f = front.getContext('2d'); for (const p of parts) { if (d) step(p, d); draw(p.front ? f : b, p, p.front ? (W < 900 ? .28 : .36) : p.n === 'glow' ? .85 : W < 900 ? .46 : .7); }
 };
 const loop = n => { raf = requestAnimationFrame(loop); const gap = n - last; if (gap < (weak ? 48 : 31)) return; last = n; frame(Math.min(.1, gap / 1000)); };
 const fit = () => { W = innerWidth; H = innerHeight; Q = Math.min(1.5, devicePixelRatio || 1); for (const v of [back, front]) { v.width = Math.round(W * Q); v.height = Math.round(H * Q); } };

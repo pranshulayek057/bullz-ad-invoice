@@ -46,16 +46,33 @@ export const sheetOpen = () => stack.length > 0;
 export const isDirty = () => stack.some(s => s.dirty);
 // True only while something is really being saved, not while a window is waiting for the person.
 export const saving = () => !!(stack.length ? $('.busy', stack.at(-1).el) : $('.busy'));
+// On a phone, a window at the bottom of the screen closes when it is pulled down.
+const slide = (el, me) => {
+  const p = $('.sheet', el), body = $('.sb', el); let y0 = 0, x0 = 0, t0 = 0, d = 0, on = 0;       // on: 0 no, 1 maybe, 2 sliding
+  const back = () => { p.style.transition = 'transform .2s'; p.style.transform = ''; setTimeout(() => { p.style.transition = ''; }, 210); };
+  p.addEventListener('touchstart', e => { const t = e.target; on = innerWidth < 900 && e.touches.length === 1 && !t.closest('input,textarea,select,iframe,.tw') && (!body.contains(t) || body.scrollTop <= 0) ? 1 : 0; y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; t0 = Date.now(); d = 0; }, { passive: true });
+  p.addEventListener('touchmove', e => {
+    if (!on) return; const y = e.touches[0].clientY - y0, x = Math.abs(e.touches[0].clientX - x0);
+    if (on === 1) { if (y < -4 || x > 12) { on = 0; return; } if (y < 7) return; on = 2; y0 += 7; p.style.animation = 'none'; }
+    d = Math.max(0, e.touches[0].clientY - y0); if (e.cancelable) e.preventDefault(); p.style.transform = `translateY(${d}px)`; el.style.background = `rgba(0,0,0,${(.62 * Math.max(0, 1 - d / p.offsetHeight)).toFixed(2)})`;
+  }, { passive: false });
+  const end = async () => {
+    if (on !== 2) { on = 0; return; } on = 0; const quick = d / Math.max(1, Date.now() - t0) > .55 && d > 40; el.style.background = '';
+    if (d < Math.min(130, p.offsetHeight * .3) && !quick) return back(); if (me.dirty) { back(); return me.ask(); }
+    p.style.transition = 'transform .16s ease-in'; p.style.transform = 'translateY(105%)'; setTimeout(() => me.close(), 130);
+  };
+  p.addEventListener('touchend', end); p.addEventListener('touchcancel', end);
+};
 export const sheet = o => {
   const el = document.createElement('div'), back = document.activeElement;
-  el.className = 'veil'; el.innerHTML = h`<section class="sheet ${o.size || ''}" role="dialog" aria-modal="true" aria-label="${o.title}"><header><h2>${o.title}</h2><button type="button" class="ib" data-close aria-label="Close">${icon('x')}</button></header><div class="sb">${o.body}</div>${o.foot ? h`<footer>${o.foot}</footer>` : ''}</section>`.s;
+  el.className = 'veil'; el.innerHTML = h`<section class="sheet ${o.size || ''}" role="dialog" aria-modal="true" aria-label="${o.title}">${o.fixed ? '' : raw('<i class="grab" aria-hidden="true"></i>')}<header><h2>${o.title}</h2><button type="button" class="ib" data-close aria-label="Close">${icon('x')}</button></header><div class="sb">${o.body}</div>${o.foot ? h`<footer>${o.foot}</footer>` : ''}</section>`.s;
   const me = { el, dirty: false }; let w;
   const watch = () => { if (!window.CloseWatcher) return; try { w = new CloseWatcher(); w.onclose = () => { w = null; me.ask(); if (stack.includes(me) && !w) watch(); }; } catch { } };
   me.close = v => { const i = stack.indexOf(me); if (i < 0) return; stack.splice(i, 1); const x = w; w = null; if (x) { x.onclose = null; x.destroy(); } el.classList.add('gone'); setTimeout(() => el.remove(), 160); if (!stack.length) document.body.classList.remove('locked'); back?.focus?.({ preventScroll: true }); o.onClose?.(v); };
   me.ask = async () => { if (me.dirty && !(await ask({ title: 'Discard your changes?', text: 'What you entered here has not been saved.', ok: 'Discard', cancel: 'Keep editing', danger: true }))) return; me.close(); };
   el.addEventListener('mousedown', e => { if (e.target === el && !o.fixed) me.ask(); });
   el.addEventListener('click', e => { if (e.target.closest('[data-close]')) me.ask(); });
-  if (o.fixed) $('[data-close]', el).remove();
+  if (o.fixed) $('[data-close]', el).remove(); else slide(el, me);
   $('#sheets').append(el); stack.push(me); document.body.classList.add('locked'); if (!o.fixed) watch();
   setTimeout(() => { const f = $('[autofocus]', el) || (matchMedia('(pointer:fine)').matches && $('.sb input:not([type=hidden]):not([type=file]),.sb select,.sb textarea', el)) || $('.sheet', el); if (!el.contains(document.activeElement)) { f.tabIndex < 0 && f.setAttribute('tabindex', '-1'); f.focus({ preventScroll: true }); } }, 30);
   return me;
@@ -98,7 +115,7 @@ export const field = (f, v) => {
     c = h`<input type="${type}" ${nm} ${req} value="${show}" ${n ? raw('inputmode="decimal" class="num"') : ''} ${f.t === 'int' ? raw('inputmode="numeric"') : ''} maxlength="${f.max || 200}" placeholder="${f.ph || ''}" ${f.upper ? raw('class="up" autocapitalize="characters"') : ''} ${f.t === 'password' ? raw(`autocomplete="${f.ac || 'current-password'}"`) : raw(`autocomplete="${f.ac || 'off'}"`)} ${f.list ? raw(`list="${id}l"`) : ''}>${f.list ? h`<datalist id="${id}l">${f.list.map(x => h`<option value="${x}">`)}</datalist>` : ''}`;
     if (f.t === 'money') c = h`<span class="pre"><i>₹</i>${c}</span>`; if (f.t === 'pct') c = h`<span class="post">${c}<i>%</i></span>`;
   }
-  return h`<div class="fld ${f.w === 2 || f.t === 'area' || f.t === 'radio' ? 'w2' : ''}" data-f="${f.k}" ${f.hide ? raw('hidden') : ''}><label for="${id}">${f.l}${f.req ? h` <em aria-hidden="true">*</em>` : ''}</label>${c}${f.hint ? h`<small>${f.hint}</small>` : ''}<p class="err" id="${id}e" hidden></p></div>`;
+  return h`<div class="fld ${f.w === 2 || f.t === 'area' || f.t === 'radio' ? 'w2' : ''}" data-f="${f.k}" ${f.hide ? raw('hidden') : ''}><label for="${id}">${f.l}${f.req ? h`&nbsp;<em aria-hidden="true">*</em>` : ''}</label>${c}${f.hint ? h`<small>${f.hint}</small>` : ''}<p class="err" id="${id}e" hidden></p></div>`;
 };
 export const setErr = (form, k, msg) => { const w = $(`[data-f="${k}"]`, form); if (!w) { if (msg) toast(msg, { tone: 'bad' }); return; } const p = $('.err', w); p.textContent = msg || ''; p.hidden = !msg; w.classList.toggle('bad', !!msg); $('input,select,textarea', w)?.setAttribute('aria-invalid', msg ? 'true' : 'false'); };
 export const readForm = (form, fields) => {

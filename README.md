@@ -1,4 +1,4 @@
-# Bullz Ad Invoice v1.2.0
+# Bullz Ad Invoice v1.3.0
 
 Quotations, tax invoices, credit notes, payments, purchases, expenses, reports and staff records for Bullz Ad. It works in the browser on phone and PC, and can be installed as an app on both.
 
@@ -76,6 +76,7 @@ The values in `firebase-config.js` only identify the project. They are not secre
 | Give a person access to the app | Settings > Users > Add user |
 | Add staff, attendance, work or salary (owner only) | Staff |
 | Pay staff and share the receipt (owner only) | Staff > open the person > Pay |
+| Restore a deleted record | Settings > Deleted items |
 | Bring clients or services from Excel | Clients or Services > Import |
 | Change the theme, moving background or festival look | Look button in the header |
 | Lock this phone or PC | Settings > This device > Set a PIN |
@@ -95,6 +96,13 @@ The values in `firebase-config.js` only identify the project. They are not secre
 4. The person opens the email, chooses a password, opens the app link, and signs in with that email and password.
 
 Roles are Owner, Manager, Accounts, Sales, View only and Custom. For each area, choose None, View or Edit. These limits are enforced by the database rules, not only by the screen. To stop access, open the user and tap **Remove access**. It takes effect at once.
+
+## Delete and restore
+
+- Open a record and choose **More > Delete**, or **Delete** in its menu. **Undo** appears at once, and the record stays in **Settings > Deleted items**, with the name of the person, the time and the reason. **Restore** puts it back.
+- Only an owner can delete at first. To allow a staff member, open **Users**, tap the person, choose **Change access** and set *Delete and restore records* to Yes. Set it to No to take it back. The database rules enforce this.
+- Finalised invoices, credit notes, payments and vendor bills are never deleted. They are cancelled or reversed, so that every number stays in the records. A client or vendor with documents, and a staff member with payments, can be archived or marked as left.
+- Nothing is erased from the database.
 
 ## Staff section (owner only)
 
@@ -127,11 +135,22 @@ Updates are compulsory. Every open device checks for a new version when it opens
 
 To release an update, change the version and the list of changes in `version.js`, change the title of this README, and upload the files again. Do **not** overwrite `firebase-config.js` with an empty one.
 
-Festival dates that move each year are filled in `festive.js` for India up to 2028. Where regions keep a festival on different days, both days are covered. Later years need a small update.
+After an update, Home shows a short list of what changed until the person closes it. The list comes from `version.js`.
+
+In **Auto**, a festival look starts 3 days before the festival and stops when its last day is over. The number of days is `LEAD` in `festive.js`. Festival dates that move each year are filled in the same file for India up to 2028. Where regions keep a festival on different days, both days are covered. Later years need a small update.
 
 If `firestore.rules` changed in a release, publish the new rules in Firebase **before** uploading the files.
 
-## What's new in 1.2.0
+## What's new in 1.3.0
+
+- New dashboard on Home: outstanding, billed, received and open quotations with a comparison to the earlier period, a 12-month chart, revenue by type, outstanding by age, top clients, latest documents, costs and staff.
+- Delete and restore, with a separate permission, a reason, history and a Deleted items page. **The database rules changed in this release.**
+- After every update, Home shows what changed.
+- Festival look: Off, Auto, or one of 15 festivals. Christmas and New Year are included. Auto starts 3 days before a festival and stops when it is over.
+- On a phone, windows close when they are pulled down, and the sync status is under More.
+- Moving colours, Soft gradient and Fabric pattern now move clearly on every page.
+
+## What was new in 1.2.0
 
 - Staff section for owners: attendance, work, salary, advances and payments, with receipts and salary slips as JPG, PNG or PDF. **The database rules changed in this release.**
 - Moving scenes on every page. Each theme has its own scene, with an on/off switch.

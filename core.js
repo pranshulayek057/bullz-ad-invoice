@@ -164,10 +164,10 @@ export const csv = rows => '\ufeff' + rows.map(r => r.map(c => {
 
 // ---------- people and permissions ----------
 export const AREAS = [['master', 'Clients, services and screens'], ['quotes', 'Quotations'], ['invoices', 'Invoices and credit notes'], ['payments', 'Payments received'], ['purchases', 'Vendors and purchases'], ['expenses', 'Expenses'], ['reports', 'Reports'], ['settings', 'Company settings']];
-export const FLAGS = [['cancel', 'Cancel or reverse finalised records'], ['audit', 'See the activity history']];
-const P = (master, quotes, invoices, payments, purchases, expenses, reports, settings, cancel, audit) => ({ master, quotes, invoices, payments, purchases, expenses, reports, settings, cancel, audit });
+export const FLAGS = [['cancel', 'Cancel or reverse finalised records'], ['audit', 'See the activity history'], ['del', 'Delete and restore records']];
+const P = (master, quotes, invoices, payments, purchases, expenses, reports, settings, cancel, audit, del = 0) => ({ master, quotes, invoices, payments, purchases, expenses, reports, settings, cancel, audit, del });
 export const ROLES = {
-  owner: ['Owner', P(2, 2, 2, 2, 2, 2, 2, 2, 1, 1)], manager: ['Manager', P(2, 2, 2, 2, 2, 2, 2, 1, 1, 1)],
+  owner: ['Owner', P(2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1)], manager: ['Manager', P(2, 2, 2, 2, 2, 2, 2, 1, 1, 1)],
   accounts: ['Accounts', P(2, 1, 2, 2, 2, 2, 2, 1, 1, 0)], sales: ['Sales', P(2, 2, 1, 0, 0, 0, 0, 0, 0, 0)],
   viewer: ['View only', P(1, 1, 1, 1, 1, 1, 1, 0, 0, 0)], custom: ['Custom', P(1, 0, 0, 0, 0, 0, 0, 0, 0, 0)]
 };
