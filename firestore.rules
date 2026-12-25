@@ -1,0 +1,141 @@
+rules_version = '2';
+// Bullz Ad Invoice - database security rules.
+// Paste this whole file in Firebase console > Firestore Database > Rules, then press Publish.
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() { return request.auth != null; }
+    function me() { return get(/databases/$(db)/documents/members/$(request.auth.uid)).data; }
+    function active() { return signedIn() && exists(/databases/$(db)/documents/members/$(request.auth.uid)) && me().active == true; }
+    function owner() { return active() && me().role == 'owner'; }
+    function can(area, level) { return active() && (me().role == 'owner' || me().perms[area] >= level); }
+    function may(flag) { return active() && (me().role == 'owner' || me().perms[flag] == 1); }
+    // Restoring a backup is possible only while a brand-new database is being set up.
+    function restoring() { return owner() && get(/databases/$(db)/documents/org/main).data.restoring == true; }
+    function mine() { return request.resource.data.by == request.auth.uid && request.resource.data.upd == request.time; }
+    function changed(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
+    function st() { return request.resource.data.status; }
+    // An official number must be exactly the next one, and belongs to this record only.
+    function numbered(series, id) {
+      return request.resource.data.seq == getAfter(/databases/$(db)/documents/counters/$(series)).data.last
+        && getAfter(/databases/$(db)/documents/counters/$(series)).data.doc == id
+        && get(/databases/$(db)/documents/counters/$(series)).data.last == request.resource.data.seq - 1;
+    }
+    function draftOk() { return st() == 'draft' && request.resource.data.get('seq', 0) == 0; }
+    function revisionOk() {
+      return request.resource.data.rev > 0
+        && request.resource.data.seq == get(/databases/$(db)/documents/quotes/$(request.resource.data.root)).data.seq
+        && request.resource.data.vertical == get(/databases/$(db)/documents/quotes/$(request.resource.data.root)).data.vertical;
+    }
+
+    match /org/{id} {
+      allow get: if id == 'main' || active();
+      allow list: if active();
+      allow create: if (id == 'main' && signedIn() && request.resource.data.owner == request.auth.uid
+          && !exists(/databases/$(db)/documents/org/main)
+          && getAfter(/databases/$(db)/documents/members/$(request.auth.uid)).data.role == 'owner')
+        || (id in ['profile', 'settings'] && (restoring() || (can('settings', 2) && mine())));
+      allow update: if (id == 'main' && restoring() && request.resource.data.restoring == false && changed(['restoring', 'upd', 'by', 'byName']))
+        || (id in ['profile', 'settings'] && can('settings', 2) && mine());
+    }
+    match /members/{id} {
+      allow get: if signedIn() && (request.auth.uid == id || owner());
+      allow list: if owner();
+      allow create: if (signedIn() && request.auth.uid == id && !exists(/databases/$(db)/documents/org/main)
+          && getAfter(/databases/$(db)/documents/org/main).data.owner == id)
+        || (owner() && id != request.auth.uid && mine());
+      allow update: if owner() && id != request.auth.uid && mine();
+    }
+    match /counters/{id} {
+      allow read: if active();
+      allow create: if restoring() || (can('settings', 2) && request.resource.data.used == false);
+      allow update: if (can('settings', 2) && resource.data.used == false && request.resource.data.used == false)
+        || (active() && request.resource.data.used == true && request.resource.data.last == resource.data.last + 1
+          && request.resource.data.col in ['quotes', 'invoices', 'credits', 'payments', 'purchases']
+          && getAfter(/databases/$(db)/documents/$(request.resource.data.col)/$(request.resource.data.doc)).data.seq == request.resource.data.last);
+    }
+    match /clients/{id} {
+      allow read: if active();
+      allow create, update: if restoring() || (can('master', 2) && mine());
+    }
+    match /services/{id} {
+      allow read: if active();
+      allow create, update: if restoring() || (can('master', 2) && mine());
+    }
+    match /screens/{id} {
+      allow read: if active();
+      allow create, update: if restoring() || (can('master', 2) && mine());
+    }
+    match /banks/{id} {
+      allow read: if active();
+      allow create, update: if restoring() || (can('settings', 2) && mine());
+    }
+    match /terms/{id} {
+      allow read: if active();
+      allow create, update: if restoring() || (can('settings', 2) && mine());
+    }
+    match /quotes/{id} {
+      allow read: if can('quotes', 1);
+      allow create: if restoring() || (can('quotes', 2) && mine()
+        && (draftOk() || (st() == 'final' && (request.resource.data.rev > 0 ? revisionOk() : numbered(request.resource.data.vertical, id)))));
+      allow update: if mine() && (
+        (resource.data.status == 'draft' && can('quotes', 2)
+          && (draftOk() || st() == 'deleted' || (st() == 'final' && (request.resource.data.rev > 0 ? revisionOk() : numbered(request.resource.data.vertical, id)))))
+        || (!(resource.data.status in ['draft', 'deleted']) && can('quotes', 2) && !(st() in ['draft', 'deleted']) && changed(['status', 'sent', 'reason', 'next', 'validTill', 'renewed', 'upd', 'by', 'byName']))
+        || (!(resource.data.status in ['draft', 'deleted']) && can('invoices', 2) && !(st() in ['draft', 'deleted']) && changed(['status', 'billed', 'billedDisc', 'invs', 'upd', 'by', 'byName'])));
+    }
+    match /invoices/{id} {
+      allow read: if can('invoices', 1);
+      allow create: if restoring() || (can('invoices', 2) && mine() && (draftOk() || (st() == 'final' && numbered('invoice', id))));
+      allow update: if mine() && (
+        (resource.data.status == 'draft' && can('invoices', 2) && (draftOk() || st() == 'deleted' || (st() == 'final' && numbered('invoice', id))))
+        || (resource.data.status == 'final' && can('payments', 2) && changed(['paid', 'upd', 'by', 'byName']))
+        || (resource.data.status == 'final' && can('invoices', 2) && changed(['credited', 'creditedLines', 'irn', 'sent', 'upd', 'by', 'byName']))
+        || (resource.data.status == 'final' && st() == 'cancelled' && can('invoices', 2) && may('cancel')
+          && resource.data.paid == 0 && resource.data.credited == 0 && changed(['status', 'cancel', 'upd', 'by', 'byName'])));
+    }
+    match /credits/{id} {
+      allow read: if can('invoices', 1);
+      allow create: if restoring() || (can('invoices', 2) && mine() && st() == 'final' && numbered('credit', id));
+      allow update: if mine() && can('invoices', 2) && resource.data.status == 'final'
+        && (changed(['sent', 'irn', 'upd', 'by', 'byName']) || (st() == 'cancelled' && may('cancel') && changed(['status', 'cancel', 'upd', 'by', 'byName'])));
+    }
+    match /payments/{id} {
+      allow read: if can('payments', 1);
+      allow create: if restoring() || (can('payments', 2) && mine() && st() == 'final' && numbered('receipt', id));
+      allow update: if mine() && can('payments', 2) && resource.data.status == 'final'
+        && (changed(['applied', 'advUsed', 'sent', 'upd', 'by', 'byName']) || (st() == 'cancelled' && may('cancel') && changed(['status', 'cancel', 'upd', 'by', 'byName'])));
+    }
+    match /vendors/{id} {
+      allow read: if can('purchases', 1) || can('expenses', 1);
+      allow create, update: if restoring() || (can('purchases', 2) && mine());
+    }
+    match /purchases/{id} {
+      allow read: if can('purchases', 1);
+      allow create: if restoring() || (can('purchases', 2) && mine() && (draftOk() || (st() == 'final' && numbered('purchase', id))));
+      allow update: if mine() && can('purchases', 2) && (
+        (resource.data.status == 'draft' && (draftOk() || st() == 'deleted' || (st() == 'final' && numbered('purchase', id))))
+        || (resource.data.status == 'final' && changed(['paid', 'files', 'upd', 'by', 'byName']))
+        || (resource.data.status == 'final' && st() == 'cancelled' && may('cancel') && resource.data.paid == 0 && changed(['status', 'cancel', 'upd', 'by', 'byName'])));
+    }
+    match /vpays/{id} {
+      allow read: if can('purchases', 1);
+      allow create: if restoring() || (can('purchases', 2) && mine() && st() == 'final');
+      allow update: if mine() && can('purchases', 2) && resource.data.status == 'final' && st() == 'cancelled' && may('cancel') && changed(['status', 'cancel', 'upd', 'by', 'byName']);
+    }
+    match /expenses/{id} {
+      allow read: if can('expenses', 1);
+      allow create: if restoring() || (can('expenses', 2) && mine());
+      allow update: if can('expenses', 2) && mine() && resource.data.status == 'final' && (st() == 'final' || (st() == 'cancelled' && may('cancel')));
+    }
+    match /files/{id} {
+      allow get: if active() && (resource.data.area == 'public' || can(resource.data.area, 1));
+      allow list: if owner();
+      allow create: if restoring() || (mine() && request.resource.data.data.size() < 950000
+        && (request.resource.data.area == 'public' ? can('settings', 2) : (request.resource.data.area in ['purchases', 'expenses'] && can(request.resource.data.area, 2))));
+    }
+    match /audit/{id} {
+      allow read: if may('audit');
+      allow create: if restoring() || (active() && request.resource.data.by == request.auth.uid && request.resource.data.at == request.time);
+    }
+  }
+}

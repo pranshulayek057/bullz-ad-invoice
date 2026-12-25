@@ -1,0 +1,94 @@
+// Pieces shared by the pages: lists, pickers and the forms for clients, services, screens and vendors.
+import { h, $, $$, icon, btn, pill, sheet, formSheet, field, pick, toast, A, ask, empty, run, setErr } from './ui.js';
+import { all, live, get, put, can, may, settings, profile, history, Note, S, saveFile, loadFile } from './store.js';
+import { pin, tryPin } from './device.js';
+import { stateOpts, stateName, gstinError, panError, uid, bpsStr, rs, today, stamp, STATES, fdate, VERT } from './core.js';
+export const go = to => new Promise(r => { if (location.hash === to) return r(); addEventListener('hashchange', () => r(), { once: true }); location.hash = to; });
+export const head = (title, actions, o = {}) => h`<div class="ph">${o.back ? h`<a class="ib back" href="${o.back}" aria-label="Back">${icon('arrow-left')}</a>` : ''}<div class="pt"><h1>${title}</h1>${o.sub ? h`<p>${o.sub}</p>` : ''}</div>${o.pill ? pill(...o.pill) : ''}<div class="pa">${actions}</div></div>`;
+export const facts = rows => h`<dl class="facts">${rows.filter(r => r && r[1] != null && r[1] !== '' && r[1] !== false).map(([k, v]) => h`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>`;
+export const card = (title, body, right) => h`<section class="card">${title ? h`<header><h2>${title}</h2>${right || ''}</header>` : ''}${body}</section>`;
+export const table = (cols, rows, o = {}) => h`<div class="tw"><table class="${o.cls || ''}"><thead><tr>${cols.map(c => h`<th class="${c[1] || ''}">${c[0]}</th>`)}</tr></thead><tbody>${rows.map(r => h`<tr>${r.map((v, i) => h`<td class="${cols[i][1] || ''}" data-l="${cols[i][0]}">${v}</td>`)}</tr>`)}</tbody>${o.foot ? h`<tfoot><tr>${o.foot.map((v, i) => h`<td class="${cols[i][1] || ''}">${v}</td>`)}</tr></tfoot>` : ''}</table></div>`;
+export const row = (href, a, sub, right, p, ic) => h`<a class="row" href="${href}">${ic ? h`<span class="ric">${icon(ic)}</span>` : ''}<span class="rm"><b>${a}</b><small>${sub}</small></span><span class="r">${right ? h`<b>${right}</b>` : ''}${p ? pill(...p) : ''}</span></a>`;
+const mem = {};
+export const setFilter = (key, f) => { (mem[key] ||= { q: '', f: '', n: 60 }).f = f; };
+export const clearFilter = key => { delete mem[key]; };
+// List page with search and filters. o: {key,title,actions,items(),find(x),chips:[[v,label,test]],row(x),none:[title,text,action],ph,top}
+export const listPage = (root, o) => {
+  const m = mem[o.key] ||= { q: '', f: '', n: 60 };
+  root.innerHTML = h`${head(o.title, o.actions, { sub: o.sub, back: o.back })}${o.top || ''}<div class="tools"><label class="search">${icon('search')}<input type="search" value="${m.q}" placeholder="${o.ph || 'Search'}" aria-label="Search ${o.title}"></label>${o.chips ? h`<div class="chips" role="group" aria-label="Filter">${[['', 'All'], ...o.chips].map(([v, l]) => h`<button type="button" class="chip" data-chip="${v}" aria-pressed="${String(m.f === v)}">${l}</button>`)}</div>` : ''}</div><div class="list" data-r></div>`.s;
+  const draw = () => {
+    const w = m.q.toLowerCase().split(/\s+/).filter(Boolean), chip = o.chips?.find(c => c[0] === m.f), base = o.items();
+    const r = base.filter(x => (!chip || chip[2](x)) && (!w.length || (t => w.every(y => t.includes(y)))(o.find(x).toLowerCase())));
+    $('[data-r]', root).innerHTML = (!base.length ? empty(...o.none) : !r.length ? h`<p class="none">Nothing matches this search or filter.</p>` : h`${r.slice(0, m.n).map(o.row)}${r.length > m.n ? h`<button type="button" class="btn wide" data-more>Show more (${r.length - m.n})</button>` : ''}`).s;
+  };
+  $('.tools input', root).oninput = e => { m.q = e.target.value; m.n = 60; draw(); };
+  root.onclick = e => { const c = e.target.closest('[data-chip]'); if (c) { m.f = c.dataset.chip; m.n = 60; $$('[data-chip]', root).forEach(b => b.setAttribute('aria-pressed', b === c)); draw(); } if (e.target.closest('[data-more]')) { m.n += 100; draw(); } };
+  draw(); return draw;
+};
+export const moneyFind = p => p == null ? '' : `${rs(p)} ${Math.floor(p / 100)}`;
+export const byNew = (a, b) => (b.date || '').localeCompare(a.date || '') || (b.seq || 1e9) - (a.seq || 1e9);
+export const byName = (a, b) => (a.name || '').localeCompare(b.name || '');
+export const needReason = (title, text, ok = 'Confirm') => ask({ title, text, ok, danger: true, cancel: 'Go back', fields: [{ k: 'reason', l: 'Reason', req: true, w: 2, max: 200 }, ...(pin() ? [{ k: 'p', l: 'Your PIN', t: 'password', req: true, max: 6 }] : [])], check: v => pin() ? tryPin(v.p) : '' }).then(v => v && v.reason);
+export const accounts = () => [...live('banks').map(b => [b.id, b.label]), ['cash', 'Cash']];
+export const defAccount = () => (live('banks').find(b => b.def) || live('banks')[0])?.id || 'cash';
+export const payFields = () => [{ k: 'date', l: 'Date', t: 'date', req: true, v: today() }, { k: 'mode', l: 'Payment mode', t: 'select', req: true, o: settings().modes.map(m => [m, m]) }, { k: 'account', l: 'Bank or cash account', t: 'select', req: true, blank: false, o: accounts(), v: defAccount() }, { k: 'ref', l: 'Transaction or cheque number', max: 60 }];
+
+// ---------- record history ----------
+A.history = async el => {
+  const [col, id] = el.dataset.id.split(':'); const s = sheet({ title: 'History', body: h`<p class="hint">Loading…</p>` });
+  const rows = await history(col, id).catch(() => null); if (!s.el.isConnected) return;
+  $('.sb', s.el).innerHTML = (rows === null ? h`<p class="none">History needs internet. Please try again when you are online.</p>` : rows.length ? h`<ol class="hist">${rows.map(auditRow)}</ol>` : h`<p class="none">No history is available.</p>`).s;
+};
+const LABEL = { name: 'Name', contact: 'Contact person', phone: 'Phone', email: 'Email', addr1: 'Address line 1', addr2: 'Address line 2', city: 'City', pin: 'PIN code', state: 'State', gstin: 'GSTIN', pan: 'PAN', rate: 'Rate', gst: 'GST rate', sac: 'SAC code', unit: 'Unit', desc: 'Description', arch: 'Archived', role: 'Role', perms: 'Permissions', active: 'Active', label: 'Name', def: 'Default', amount: 'Amount', date: 'Date', notes: 'Notes', text: 'Text' };
+const val = (k, v) => v === '' ? 'blank' : v === 'true' ? 'Yes' : v === 'false' ? 'No' : k === 'state' ? stateName(v) || v : k === 'rate' || k === 'amount' ? rs(+v) : k === 'gst' ? bpsStr(+v) + '%' : v;
+export const auditRow = a => h`<li><b>${a.act}</b> ${a.txt}<small>${stamp(a.at)}${a.byName ? ' · ' + a.byName : ''}</small>${a.chg?.length && a.act !== 'Added' ? h`<ul>${a.chg.filter(c => LABEL[c.k]).map(c => h`<li>${LABEL[c.k]}: ${c.b === 'changed' ? 'changed' : h`${val(c.k, c.a)} → ${val(c.k, c.b)}`}</li>`)}</ul>` : ''}</li>`;
+export const histBtn = (col, id) => may('audit') ? btn('History', 'history', { icon: 'history', id: col + ':' + id }) : '';
+
+// ---------- master records ----------
+const party = (kind, x) => [
+  { k: 'name', l: kind === 'clients' ? 'Client name' : 'Vendor name', req: true, w: 2, max: 150 }, { k: 'contact', l: 'Contact person', max: 80 }, { k: 'phone', l: 'Phone (WhatsApp)', t: 'tel', max: 18 }, { k: 'email', l: 'Email', t: 'email', max: 120 },
+  { k: 'gstin', l: 'GSTIN', upper: true, max: 15, hint: 'Leave blank if not registered under GST', check: gstinError }, { k: 'pan', l: 'PAN', upper: true, max: 10, check: panError }, { k: 'state', l: 'State', t: 'select', req: true, o: stateOpts },
+  { k: 'addr1', l: 'Address line 1', w: 2, max: 150, hint: kind === 'clients' ? 'Required before making a tax invoice' : '' }, { k: 'addr2', l: 'Address line 2', w: 2, max: 150 }, { k: 'city', l: 'City', max: 60 }, { k: 'pin', l: 'PIN code', max: 10 }, { k: 'notes', l: 'Notes (not printed)', t: 'area', rows: 2, max: 1000 }];
+export const partyForm = (kind, x, name) => new Promise(res => {
+  let id = null; const one = kind === 'clients' ? 'client' : 'vendor';
+  formSheet({
+    title: x ? `Edit ${one}` : `Add ${one}`, fields: party(kind), values: x || { name: name || '' }, onClose: () => res(id),
+    ready: f => { f.elements.gstin.addEventListener('input', () => { const g = f.elements.gstin.value.toUpperCase().trim(); if (g.length === 15 && !gstinError(g)) { f.elements.state.value = g.slice(0, 2); if (!f.elements.pan.value) f.elements.pan.value = g.slice(2, 12); } }); },
+    onSave: async (v, s, form) => {
+      if (v.gstin && v.state !== '96' && v.gstin.slice(0, 2) !== v.state) { setErr(form, 'state', 'The state does not match the first two digits of the GSTIN.'); return false; }
+      if (v.gstin && v.pan && v.gstin.slice(2, 12) !== v.pan) { setErr(form, 'pan', 'The PAN does not match the GSTIN.'); return false; }
+      const others = all(kind).filter(o => o.id !== x?.id), dup = v.gstin && others.find(o => o.gstin === v.gstin);
+      if (dup) { setErr(form, 'gstin', `This GSTIN is already saved for ${dup.name}${dup.arch ? ' (archived)' : ''}.`); return false; }
+      const key = n => n.toLowerCase().replace(/\b(pvt|private|ltd|limited|llp|the|and|co|company)\b/g, '').replace(/[^\p{L}\p{M}\d]/gu, ''), like = others.find(o => key(o.name) === key(v.name) && key(v.name));
+      if (like && !(await ask({ title: 'Similar name found', text: `${like.name}${like.city ? ', ' + like.city : ''} is already saved. Do you want to save ${v.name} as a separate ${one}?`, ok: 'Save separately', cancel: 'Go back' }))) return false;
+      id = x?.id || uid(); await put(kind, { ...x, ...v, id }); toast(`${v.name} saved.`);
+    }
+  });
+});
+const gstOpts = () => settings().gstRates.map(r => [r, bpsStr(r) + '%']);
+export { gstOpts };
+export const unitOpts = cur => [...new Set([...settings().units, ...(cur ? [cur] : [])])].map(u => [u, u]);
+export const sacCheck = v => /^\d{4,8}$/.test(v) ? '' : 'A SAC code has 4 to 8 digits.';
+export const serviceForm = (x, vertical) => new Promise(res => {
+  let id = null; formSheet({
+    title: x ? 'Edit service' : 'Add service', values: x || { vertical }, onClose: () => res(id),
+    fields: [{ k: 'name', l: 'Service name', req: true, w: 2, max: 120 }, { k: 'vertical', l: 'Used for', t: 'select', blank: false, o: [['both', 'Both'], ['dooh', VERT.dooh], ['dm', VERT.dm]] }, { k: 'unit', l: 'Unit', t: 'select', req: true, o: unitOpts(x?.unit) }, { k: 'rate', l: 'Rate per unit, before GST', t: 'money', hint: 'Leave blank if it changes each time' }, { k: 'gst', l: 'GST rate', t: 'select', o: gstOpts(), hint: 'As confirmed by your accountant' }, { k: 'sac', l: 'SAC code', max: 8, check: sacCheck }, { k: 'desc', l: 'Description for documents', t: 'area', max: 1000 }],
+    onSave: async v => { id = x?.id || uid(); await put('services', { ...x, ...v, gst: v.gst === '' ? null : +v.gst, id }); toast(`${v.name} saved.`); }
+  });
+});
+export const screenForm = x => new Promise(res => {
+  let id = null; formSheet({
+    title: x ? 'Edit screen' : 'Add screen', values: x || {}, onClose: () => res(id),
+    fields: [{ k: 'name', l: 'Screen or location name', req: true, w: 2, max: 120 }, { k: 'city', l: 'City', max: 60 }, { k: 'state', l: 'State where the screen stands', t: 'select', req: true, o: stateOpts.filter(s => s[0] !== '96'), hint: 'Used for GST, if your accountant confirms that rule' }, { k: 'size', l: 'Size or format', max: 60 }, { k: 'rate', l: 'Usual rate', t: 'money' }, { k: 'unit', l: 'Rate is per', t: 'select', o: unitOpts(x?.unit) }, { k: 'notes', l: 'Notes (not printed)', t: 'area', rows: 2, max: 500 }],
+    onSave: async v => { id = x?.id || uid(); await put('screens', { ...x, ...v, id }); toast(`${v.name} saved.`); }
+  });
+});
+export const pickParty = async (kind, filter) => {
+  const one = kind === 'clients' ? 'client' : 'vendor', edit = can(kind === 'clients' ? 'master' : 'purchases', 2);
+  const r = await pick({ title: `Select ${one}`, ph: 'Search by name, phone, city or GSTIN', items: live(kind).filter(filter || (() => true)).sort(byName).map(c => ({ id: c.id, title: c.name, sub: [c.contact, c.phone, c.city].filter(Boolean).join(' · '), find: c.gstin })), add: edit && !filter ? `Add new ${one}` : '', none: `No ${one} added yet.` });
+  return r === 'new' ? partyForm(kind) : r;
+};
+export const archive = async (col, x, on) => { await put(col, { ...x, arch: on }, on ? 'Archived' : 'Restored'); toast(on ? `${x.name || x.label} archived.` : `${x.name || x.label} restored.`, on ? { undo: () => put(col, { ...get(col, x.id), arch: false }, 'Restored') } : {}); };
+A.archive = el => { const [c, id] = el.dataset.id.split(':'); return archive(c, get(c, id), !get(c, id).arch); };
+export const archBtn = (col, x) => btn(x.arch ? 'Restore' : 'Archive', 'archive', { icon: x.arch ? 'archive-restore' : 'archive', id: col + ':' + x.id });
+export { h, $, $$, icon, btn, pill, sheet, formSheet, field, pick, toast, A, ask, empty, run, stateOpts, stateName, rs, fdate, today, uid };
