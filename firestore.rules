@@ -158,7 +158,7 @@ service cloud.firestore {
       allow update: if mine() && (
         (resource.data.status == 'draft' && can('invoices', 2) && (draftOk() || (st() == 'deleted' && may('del')) || (st() == 'final' && numbered('invoice', id))))
         || (resource.data.status == 'final' && can('payments', 2) && changed(['paid', 'upd', 'by', 'byName']))
-        || (resource.data.status == 'final' && can('invoices', 2) && changed(['credited', 'creditedLines', 'irn', 'sent', 'upd', 'by', 'byName']))
+        || (resource.data.status == 'final' && can('invoices', 2) && changed(['credited', 'creditedLines', 'irn', 'sent', 'proof', 'upd', 'by', 'byName']))
         || (resource.data.status == 'final' && st() == 'cancelled' && can('invoices', 2) && may('cancel')
           && resource.data.paid == 0 && resource.data.credited == 0 && changed(['status', 'cancel', 'upd', 'by', 'byName']))
         || (resource.data.status == 'deleted' && draftOk() && can('invoices', 2) && may('del')));
@@ -213,9 +213,9 @@ service cloud.firestore {
       allow get: if active() && (resource.data.area == 'public' || can(resource.data.area, 1));
       allow list: if owner();
       allow create: if restoring() || (mine() && request.resource.data.data.size() < 950000
-        && (request.resource.data.area == 'public' ? can('settings', 2) : (request.resource.data.area in ['purchases', 'expenses'] && can(request.resource.data.area, 2))));
+        && (request.resource.data.area == 'public' ? can('settings', 2) : (request.resource.data.area in ['purchases', 'expenses', 'invoices'] && can(request.resource.data.area, 2))));
       // Empties an attachment when its record is deleted forever.
-      allow update: if owner() && mine() && resource.data.area in ['purchases', 'expenses'] && request.resource.data.data == '' && changed(['data', 'upd', 'by', 'byName']);
+      allow update: if owner() && mine() && resource.data.area in ['purchases', 'expenses', 'invoices'] && request.resource.data.data == '' && changed(['data', 'upd', 'by', 'byName']);
     }
     // Staff section: attendance, work, salary and payments. Only an owner can read or write any of it.
     match /staff/{id} {

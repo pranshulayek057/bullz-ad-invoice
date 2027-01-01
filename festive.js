@@ -81,3 +81,6 @@ const STRIP = {
 };
 const art = k => { const [n, c] = k.split(':'); return SP[n](c); };
 export const banner = (k = festNow()) => k ? h`<div class="fest f-${k}" role="img" aria-label="${wish(k)}">${raw(`<svg viewBox="0 0 800 100" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${STRIP[k].map(([n, x, y, s, m], i) => `<g class="m-${m}" style="transform-origin:${x.toFixed(0)}px ${y}px;animation-delay:-${(i * .7).toFixed(1)}s"><svg x="${(x - s / 2).toFixed(1)}" y="${y - s / 2}" width="${s}" height="${s}" viewBox="0 0 64 64">${art(n)}</svg></g>`).join('')}</svg>`)}<b>${wish(k)}</b></div>` : '';
+
+// Drawings for the full-screen wish.
+export const wishArt = (k, n) => { const l = [...new Set(STRIP[k].map(x => x[0]))]; return raw(Array.from({ length: n }, (_, i) => `<svg viewBox="0 0 64 64" style="--i:${i};--n:${n}">${art(l[i % l.length])}</svg>`).join('')); };

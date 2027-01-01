@@ -1,7 +1,7 @@
 // Screen toolkit: safe HTML, forms, sheets, pickers and messages.
 import { ICONS } from './icons.js';
 import { toPaise, toMilli, toBps, paiseIn, milliStr, bpsStr } from './core.js';
-import { friendly } from './store.js';
+import { friendly, ls } from './store.js';
 class Raw { constructor(s) { this.s = s; } toString() { return this.s; } }
 export const raw = s => new Raw(s);
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -13,7 +13,7 @@ export const icon = (n, c = '') => raw(`<svg class="i ${c}" viewBox="0 0 24 24" 
 export const btn = (label, act, o = {}) => h`<button type="${o.submit ? 'submit' : 'button'}" class="btn ${o.kind || ''}" ${act ? raw(`data-a="${esc(act)}"`) : ''} ${o.id != null ? raw(`data-id="${esc(o.id)}"`) : ''} ${o.v != null ? raw(`data-v="${esc(o.v)}"`) : ''} ${o.disabled ? raw('disabled') : ''}>${o.icon ? icon(o.icon) : ''}<span>${label}</span></button>`;
 export const link = (label, href, o = {}) => h`<a class="btn ${o.kind || ''}" href="${href}">${o.icon ? icon(o.icon) : ''}<span>${label}</span></a>`;
 export const pill = (label, tone = '') => h`<span class="pill ${tone}">${label}</span>`;
-export const empty = (title, text, action) => h`<div class="empty"><h3>${title}</h3><p>${text}</p>${action}</div>`;
+export const empty = (title, text, action, pic) => h`<div class="empty">${pic}<h3>${title}</h3><p>${text}</p>${action}</div>`;
 
 // ---------- actions ----------
 export const A = {};
@@ -36,7 +36,7 @@ export const toast = (msg, o = {}) => {
   t.innerHTML = h`${icon(o.tone === 'bad' ? 'circle-alert' : 'circle-check')}<span>${msg}</span>${o.undo ? h`<button type="button" class="undo">Undo</button>` : ''}<button type="button" class="tx" aria-label="Close message">${icon('x')}</button>`.s;
   const go = () => { t.classList.add('gone'); setTimeout(() => t.remove(), 200); };
   t.querySelector('.tx').onclick = go; if (o.undo) t.querySelector('.undo').onclick = () => { go(); run(null, o.undo); };
-  while (box.children.length > 2) box.firstChild.remove();
+  [...box.children].forEach(x => { if (!x.querySelector('.undo') || box.children.length > 1) x.remove(); });
   box.append(t); setTimeout(go, o.ms || (o.undo ? 7000 : 4000)); return t;
 };
 
@@ -116,7 +116,7 @@ export const field = (f, v) => {
   else if (f.t === 'file') c = h`<input type="file" ${nm} accept="${f.accept || 'image/*'}" ${f.multi ? raw('multiple') : ''}>`;
   else {
     const n = ['money', 'num', 'pct'].includes(f.t), type = n ? 'text' : f.t || 'text';
-    c = h`<input type="${type}" ${nm} ${req} value="${show}" ${n ? raw('inputmode="decimal" class="num"') : ''} ${f.t === 'int' ? raw('inputmode="numeric"') : ''} maxlength="${f.max || 200}" placeholder="${f.ph || ''}" ${f.upper ? raw('class="up" autocapitalize="characters"') : ''} ${f.t === 'password' ? raw(`autocomplete="${f.ac || 'current-password'}"`) : raw(`autocomplete="${f.ac || 'off'}"`)} ${f.list ? raw(`list="${id}l"`) : ''}>${f.list ? h`<datalist id="${id}l">${f.list.map(x => h`<option value="${x}">`)}</datalist>` : ''}`;
+    c = h`<input type="${type}" ${nm} ${req} value="${show}" ${n ? raw('inputmode="decimal" class="num"') : ''} ${f.t === 'int' || f.num ? raw('inputmode="numeric"') : ''} maxlength="${f.max || 200}" placeholder="${f.ph || ''}" ${f.upper ? raw('class="up" autocapitalize="characters"') : ''} ${f.t === 'password' ? raw(`autocomplete="${f.ac || 'current-password'}"`) : raw(`autocomplete="${f.ac || 'off'}"`)} ${f.list ? raw(`list="${id}l"`) : ''}>${f.list ? h`<datalist id="${id}l">${f.list.map(x => h`<option value="${x}">`)}</datalist>` : ''}`;
     if (f.t === 'money') c = h`<span class="pre"><i>₹</i>${c}</span>`; if (f.t === 'pct') c = h`<span class="post">${c}<i>%</i></span>`;
     if (f.t === 'password') c = h`<span class="eyew">${c}<button type="button" data-a="eye" aria-label="Show ${f.l}" aria-pressed="false">${icon('eye')}</button></span>`;
   }
@@ -146,12 +146,15 @@ export const readForm = (form, fields) => {
   return r;
 };
 const low = s => /^[A-Z]{2}/.test(s) ? s : s[0].toLowerCase() + s.slice(1);
+// What was typed in an open window is kept when the app updates itself, and is filled in when the same window is opened again.
+export const keepForms = () => { const o = stack.at(-1), f = o?.dirty && o.formTitle && $('form', o.el); if (!f) return ''; const v = {}; [...f.elements].forEach(n => { if (!n.name || n.type === 'password' || n.type === 'file' || (n.type === 'radio' && !n.checked)) return; v[n.name] = n.type === 'checkbox' ? n.checked : n.value; }); ls.set('keptForm', { title: o.formTitle, at: Date.now(), v }); return o.formTitle; };
+const refill = (form, s, title) => { const k = ls.get('keptForm'); if (!k || k.title !== title) return; ls.set('keptForm', null); if (Date.now() - k.at > 864e5) return; for (const [n, v] of Object.entries(k.v)) { const e = form.elements[n]; if (!e) continue; if (e.type === 'checkbox') e.checked = v; else e.value = v; } form.dispatchEvent(new Event('change', { bubbles: true })); s.dirty = true; toast('What you had typed was filled in again.'); };
 export const formSheet = o => {
   const s = sheet({ title: o.title, size: o.size, fixed: o.fixed, onClose: o.onClose, body: h`${o.top}<form class="form" novalidate>${o.fields.map(f => field(f, o.values?.[f.k]))}<button type="submit" hidden></button></form>${o.below}`, foot: h`${o.left}<span class="sp"></span>${o.fixed ? '' : h`<button type="button" class="btn ghost" data-close>Cancel</button>`}<button type="button" class="btn main" data-save>${o.ok || 'Save'}</button>` });
   const form = $('form', s.el), save = $('[data-save]', s.el);
   const go = () => run(save, async () => { const v = readForm(form, o.fields); if (!v) return; const r = await o.onSave(v, s, form); if (r !== false) { s.dirty = false; s.close(); } });
   save.onclick = go; form.addEventListener('submit', e => { e.preventDefault(); go(); });
-  form.addEventListener('input', () => { s.dirty = true; }); o.ready?.(form, s); return s;
+  form.addEventListener('input', () => { s.dirty = true; }); s.formTitle = o.title; o.ready?.(form, s); refill(form, s, o.title); return s;
 };
 // Searchable list. items: [{id,title,sub,right}], returns the chosen id, or 'new'
 export const pick = o => new Promise(res => {

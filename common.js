@@ -4,6 +4,8 @@ import { all, live, get, put, can, may, isOwner, settings, profile, history, Not
 import { pin, tryPin } from './device.js';
 import { slides } from './insight.js';
 import { hintRows } from './touch.js';
+import { opt, art, perBox, perRange, inPer, sorted, SORTS, dropBox, dataView, perCard } from './views.js';
+export { perCard, opt };
 import { stateOpts, stateName, gstinError, panError, uid, bpsStr, rs, today, stamp, STATES, fdate, VERT } from './core.js';
 export const go = to => new Promise(r => { if (location.hash === to) return r(); addEventListener('hashchange', () => r(), { once: true }); location.hash = to; });
 export const head = (title, actions, o = {}) => h`<div class="ph">${o.back ? h`<a class="ib back" href="${o.back}" aria-label="Back">${icon('arrow-left')}</a>` : ''}<div class="pt"><h1>${title}</h1>${o.sub ? h`<p>${o.sub}</p>` : ''}</div>${o.pill ? pill(...o.pill) : ''}<div class="pa">${actions}</div></div>`;
@@ -13,27 +15,45 @@ export const table = (cols, rows, o = {}) => h`<div class="tw"><table class="${o
 // k: section colour of the icon. acts: [label, action, id, icon, tone, link] shown when the row is pulled to the left on a phone.
 export const slideRow = (r, acts) => { const l = (acts || []).filter(Boolean); return l.length ? h`<div class="swr"><div class="swa">${l.map(([t, a, id, ic, tone, to]) => to ? h`<a class="${tone || ''}" href="${to}">${icon(ic)}<span>${t}</span></a>` : h`<button type="button" class="${tone || ''}" data-a="${a}" data-id="${id}">${icon(ic)}<span>${t}</span></button>`)}</div>${r}</div>` : r; };
 export const row = (href, a, sub, right, p, ic, k, acts) => slideRow(h`<a class="row" href="${href}">${ic ? h`<span class="ti k-${k || 'home'}">${icon(ic)}</span>` : ''}<span class="rm"><b>${a}</b><small>${sub}</small></span><span class="r">${right ? h`<b>${right}</b>` : ''}${p ? pill(...p) : ''}</span></a>`, acts);
-const mem = {}, out = v => v?.s ?? v ?? '';
+const mem = {}, short2 = p => rs(p).replace(/\.00$/, ''), out = v => v?.s ?? v ?? '';
 export const setFilter = (key, f) => { (mem[key] ||= { q: '', f: '', n: 60 }).f = f; };
 export const clearFilter = key => { delete mem[key]; };
 // List page with search and filters. o: {key,title,actions,items(),find(x),chips:[[v,label,test]],row(x),none:[title,text,action],ph,top}
+// date(x) and amt(x) add the period, the sorting and the total. dash: [[key,label,x=>group]] adds the Dashboard view. bulk: { test(x), acts: [[id,label,icon]], run(id, list) } adds selecting.
 export const listPage = (root, o) => {
   const m = mem[o.key] ||= { q: '', f: '', n: 60 }, press = () => $$('[data-chip]', root).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.chip === m.f)));
-  root.innerHTML = h`${head(o.title, o.actions, { sub: o.sub, back: o.back })}${o.top ? raw('<div data-top></div>') : ''}<div class="tools"><label class="search">${icon('search')}<input type="search" value="${m.q}" placeholder="${o.ph || 'Search'}" aria-label="Search ${o.title}"></label>${o.chips ? h`<div class="chips" role="group" aria-label="Filter">${[['', 'All'], ...o.chips].map(([v, l]) => h`<button type="button" class="chip" data-chip="${v}" aria-pressed="${String(m.f === v)}">${l}</button>`)}</div>` : ''}</div><div class="list" data-r></div>`.s;
+  const per = o.date && opt('period'), sorts = opt('period') && (o.sorts || (o.amt && o.date ? SORTS : null)), dash = o.dash && opt('dash'), bulk = o.bulk && opt('bulk'); m.sel = null; if (!dash) m.view = ''; else m.view ??= ls.get('mode-' + o.key) || '';
+  root.innerHTML = h`${head(o.title, o.actions, { sub: o.sub, back: o.back })}${o.top ? raw('<div data-top></div>') : ''}${dash ? h`<div class="segc lview" role="group" aria-label="View">${[['', 'List', 'layout-list'], ['dash', 'Dashboard', 'chart-column']].map(([v, l, i]) => h`<button type="button" data-view="${v}" aria-pressed="${String(m.view === v)}">${icon(i)}<span>${l}</span></button>`)}</div>` : ''}<div data-ls><div class="tools"><label class="search">${icon('search')}<input type="search" value="${m.q}" placeholder="${o.ph || 'Search'}" aria-label="Search ${o.title}"></label>${o.chips ? h`<div class="chips" role="group" aria-label="Filter">${[['', 'All'], ...o.chips].map(([v, l]) => h`<button type="button" class="chip" data-chip="${v}" aria-pressed="${String(m.f === v)}">${l}</button>`)}</div>` : ''}</div>${per || sorts || bulk ? h`<div class="tools2"><span data-per></span><span class="lsum" data-sum></span>${bulk ? h`<button type="button" class="btn small" data-selmode>${icon('list-checks')}<span>Select</span></button>` : ''}</div>` : ''}<div class="list" data-r></div></div><div data-dv class="card dv" hidden></div>`.s;
+  let dv = null, shownL = [];
+  const tools = () => { const n = $('[data-per]', root); if (n) n.innerHTML = h`${per ? perBox(m) : ''}${sorts ? dropBox('sort', sorts, m.sort || sorts[0][0], 'Sort') : ''}`.s; };
   const draw = () => {
-    const w = m.q.toLowerCase().split(/\s+/).filter(Boolean), chip = o.chips?.find(c => c[0] === m.f), base = o.items();
-    const r = base.filter(x => (!chip || chip[2](x)) && (!w.length || (t => w.every(y => t.includes(y)))(o.find(x).toLowerCase())));
-    $('[data-r]', root).innerHTML = (!base.length ? empty(...o.none) : !r.length ? h`<p class="none">Nothing matches this search or filter.</p>` : h`${r.slice(0, m.n).map(o.row)}${r.length > m.n ? h`<button type="button" class="btn wide" data-more>Show more (${r.length - m.n})</button>` : ''}`).s;
+    if (m.view === 'dash') { const n = $('[data-dv]', root); if (!dv) dv = dataView(n, { key: o.key, items: o.dashItems || o.items, by: o.dash, amt: o.amt, date: o.date, row: o.row, period: 'fy', note: o.dashNote }); else dv(); return; }
+    const w = m.q.toLowerCase().split(/\s+/).filter(Boolean), chip = o.chips?.find(c => c[0] === m.f), base = o.items(), R = per ? perRange(m.p, m.from, m.to) : null;
+    let r = base.filter(x => (!chip || chip[2](x)) && inPer(R, R && o.date(x)) && (!w.length || (t => w.every(y => t.includes(y)))(o.find(x).toLowerCase()))); if (sorts && m.sort) r = o.sorter ? o.sorter(r, m.sort) : sorted(r, m.sort, o); if (m.sel) r = r.filter(o.bulk.test); shownL = r;
+    const sum = $('[data-sum]', root); if (sum) sum.innerHTML = (base.length && r.length && (o.amt || m.p) ? h`<b>${r.length}</b> ${r.length === 1 ? 'entry' : 'entries'}${o.amt && o.date ? h` · <b>${short2(r.reduce((n, x) => n + (o.amt(x) || 0), 0))}</b>` : ''}` : h``).s;
+    const pickable = x => h`<label class="selr"><input type="checkbox" data-s="${x.id}" ${m.sel.has(x.id) ? raw('checked') : ''} aria-label="Select"><div inert>${o.row(x)}</div></label>`;
+    $('[data-r]', root).innerHTML = (!base.length ? empty(...o.none, opt('art') ? art(o.key) : '') : !r.length ? h`<p class="none">${m.sel ? 'No finalised record matches this filter.' : 'Nothing matches this search, filter or period.'}</p>` : h`${r.slice(0, m.n).map(m.sel ? pickable : o.row)}${r.length > m.n ? h`<button type="button" class="btn wide" data-more>Show more (${r.length - m.n})</button>` : ''}`).s;
   };
+  const view = () => { const d = m.view === 'dash'; $('[data-ls]', root).hidden = d; $('[data-dv]', root).hidden = !d; $$('[data-view]', root).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === m.view))); };
   const both = () => { const n = $('[data-top]', root); if (n) { slides(n, () => { n.innerHTML = out(o.top()); }); press(); } draw(); };
+  // selecting several records
+  const bar = () => { let b = $('.selbar', root); if (!m.sel) { b?.remove(); return; } if (!b) { b = document.createElement('div'); b.className = 'dock selbar'; root.append(b); } const n = m.sel.size; b.innerHTML = h`<span class="dt"><small>Selected</small><b>${n}</b></span><button type="button" class="btn small" data-all2>${n && n >= shownL.length ? 'Clear' : 'Select all'}</button>${o.bulk.acts.filter(Boolean).map(([k, l, i]) => h`<button type="button" class="btn small" data-do="${k}" ${n ? '' : raw('disabled')}>${icon(i)}<span>${l}</span></button>`)}<button type="button" class="ib" data-selmode aria-label="Stop selecting">${icon('x')}</button>`.s; };
+  const select = on => { m.sel = on ? new Set() : null; $('.tools2 [data-selmode]', root)?.setAttribute('aria-pressed', String(!!on)); root.classList.toggle('selecting', !!on); draw(); bar(); };
   $('.tools input', root).oninput = e => { m.q = e.target.value; m.n = 60; draw(); };
-  root.onclick = e => { const c = e.target.closest('[data-chip]'); if (c) { m.f = c.closest('[data-top]') && m.f === c.dataset.chip ? '' : c.dataset.chip; m.n = 60; press(); $(`.chips [data-chip="${m.f}"]`, root)?.scrollIntoView({ block: 'nearest', inline: 'center' }); draw(); } if (e.target.closest('[data-more]')) { m.n += 100; draw(); } };
-  both(); hintRows(); return both;
+  root.onchange = e => { const s = e.target.closest('[data-s]'); if (s) { s.checked ? m.sel.add(s.dataset.s) : m.sel.delete(s.dataset.s); return bar(); } const n = e.target.closest('[data-ls] [data-drop]'); if (!n) return; m[n.dataset.drop] = n.value; m.n = 60; if (n.dataset.drop === 'p') tools(); draw(); };
+  root.onclick = e => {
+    const c = e.target.closest('[data-chip]'); if (c) { if (m.view) { m.view = ''; view(); } m.f = c.closest('[data-top]') && m.f === c.dataset.chip ? '' : c.dataset.chip; m.n = 60; press(); $(`.chips [data-chip="${m.f}"]`, root)?.scrollIntoView({ block: 'nearest', inline: 'center' }); draw(); } if (e.target.closest('[data-more]')) { m.n += 100; draw(); }
+    const v = e.target.closest('[data-view]'); if (v) { m.view = v.dataset.view; ls.set('mode-' + o.key, m.view); if (m.sel) select(false); view(); draw(); }
+    if (e.target.closest('[data-selmode]')) select(!m.sel);
+    if (e.target.closest('[data-all2]')) { const all = m.sel.size >= shownL.length; m.sel = new Set(all ? [] : shownL.map(x => x.id)); m.n = Math.max(m.n, shownL.length); draw(); bar(); }
+    const d = e.target.closest('[data-do]'); if (d && m.sel?.size) run(d, async () => { const l = shownL.filter(x => m.sel.has(x.id)); if (await o.bulk.run(d.dataset.do, l) === true && root.isConnected) select(false); });
+  };
+  tools(); view(); both(); hintRows(); return both;
 };
 export const moneyFind = p => p == null ? '' : `${rs(p)} ${Math.floor(p / 100)}`;
 export const byNew = (a, b) => (b.date || '').localeCompare(a.date || '') || (b.seq || 1e9) - (a.seq || 1e9);
 export const byName = (a, b) => (a.name || '').localeCompare(b.name || '');
-export const needReason = (title, text, ok = 'Confirm') => ask({ title, text, ok, danger: true, cancel: 'Go back', fields: [{ k: 'reason', l: 'Reason', req: true, w: 2, max: 200 }, ...(pin() ? [{ k: 'p', l: 'Your PIN', t: 'password', req: true, max: 6 }] : [])], check: v => pin() ? tryPin(v.p) : '' }).then(v => v && v.reason);
+export const needReason = (title, text, ok = 'Confirm') => ask({ title, text, ok, danger: true, cancel: 'Go back', fields: [{ k: 'reason', l: 'Reason', req: true, w: 2, max: 200 }, ...(pin() ? [{ k: 'p', l: 'Your PIN', t: 'password', num: true, req: true, max: 6 }] : [])], check: v => pin() ? tryPin(v.p) : '' }).then(v => v && v.reason);
 export const accounts = () => [...live('banks').map(b => [b.id, b.label]), ['cash', 'Cash']];
 export const defAccount = () => (live('banks').find(b => b.def) || live('banks')[0])?.id || 'cash';
 export const payFields = () => [{ k: 'date', l: 'Date', t: 'date', req: true, v: today() }, { k: 'mode', l: 'Payment mode', t: 'select', req: true, o: settings().modes.map(m => [m, m]) }, { k: 'account', l: 'Bank or cash account', t: 'select', req: true, blank: false, o: accounts(), v: defAccount() }, { k: 'ref', l: 'Transaction or cheque number', max: 60 }];

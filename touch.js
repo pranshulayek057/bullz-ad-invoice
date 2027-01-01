@@ -1,6 +1,7 @@
 // Phone movements: the menu that slides in from the left, rows that slide open, and sliding back to the page before.
 import { h, $, $$, raw, icon, btn, sheet, sheetOpen, A, run } from './ui.js';
 import { S, can, may, isOwner, ls } from './store.js';
+import { opt } from './views.js';
 import { ROLES } from './core.js';
 import { word } from './word.js';
 const phone = () => innerWidth < 900;
@@ -31,7 +32,7 @@ export const openMenu = quiet => {
     title: 'Menu', size: 'left', drag: pullLeft, onClose: () => { menuNow = null; },
     head: h`<span class="mhead"><span class="mk" data-logo><img src="icon-192.png" alt=""></span><span class="bt">${raw(word('BULLZ AD'))}<small class="tl">TARGET. ENGAGE. DOMINATE.</small></span></span>`,
     body: h`<a class="mme" href="#/settings/account"><span class="av">${(S.me?.name || '?')[0].toUpperCase()}</span><span><b>${S.me?.name}</b><small>${ROLES[S.me?.role]?.[0] || 'Custom'}</small></span></a><nav aria-label="All sections">${SECTIONS().map(([t, l]) => h`${t ? h`<h3>${t}</h3>` : ''}${l.map(([k, n, ic]) => h`<a href="#/${k}" class="k-${k} ${(document.body.dataset.sec || sec) === k ? 'on' : ''}"><span class="ti">${icon(ic)}</span><span>${n}</span></a>`)}`)}</nav>`,
-    foot: h`<button type="button" class="syncrow" data-a="sync">${icon('cloud')}<small data-syncline></small></button>${btn('Check for app update', 'checkUpd', { icon: 'refresh-cw', kind: 'wide' })}<div class="mfoot">${btn('Look', 'quickLook', { icon: 'palette' })}${btn(S.mode === 'demo' ? 'Leave' : 'Sign out', 'signOut', { icon: 'log-out' })}</div>`
+    foot: h`${opt('find') ? btn('Search everything', 'findAll', { icon: 'search', kind: 'wide' }) : ''}<button type="button" class="syncrow" data-a="sync">${icon('cloud')}<small data-syncline></small></button>${btn('Check for app update', 'checkUpd', { icon: 'refresh-cw', kind: 'wide' })}<div class="mfoot">${btn('Look', 'quickLook', { icon: 'palette' })}${btn(S.mode === 'demo' ? 'Leave' : 'Sign out', 'signOut', { icon: 'log-out' })}</div>`
   });
   s.el.addEventListener('click', e => { if (e.target.closest('a[href]')) s.close(); }); if (quiet) $('.sheet', s.el).style.animation = 'none'; hook?.(); return s;
 };

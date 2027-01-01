@@ -3,7 +3,12 @@ import { inr, rs, words, fdate, milliStr, bpsStr, stateName, sgstLabel, balance,
 import { S, settings, profile, loadFile } from './store.js';
 import { validTill } from './ops.js';
 import { h, sheet, $, run, toast, download, field, btn, icon } from './ui.js';
-const OR = '#D95700', BK = '#141414', GR = '#5C5C5C', LN = '#D9D9D9';
+// Three designs and the colour chosen in Settings > PDF design. Only the look changes: the content always comes from the saved document.
+export const DESIGNS = [['classic', 'Classic', 'Black table heads with a coloured total'], ['modern', 'Modern', 'A coloured band at the top and soft rows'], ['minimal', 'Minimal', 'White page with thin lines']];
+export const COLOURS = ['#D95700', '#1F5BB5', '#0F7A55', '#8A2BB0', '#B3261E', '#0B6E7C', '#333333'];
+let OR = '#D95700', BK = '#141414', LN = '#D9D9D9', HF = BK, HT = '#FFFFFF', TF = OR, TT = '#FFFFFF', ROW = null, LOOK = 'classic'; const GR = '#5C5C5C';
+const tint = (c, k) => '#' + [1, 3, 5].map(i => Math.round(parseInt(c.slice(i, i + 2), 16) * k + 255 * (1 - k)).toString(16).padStart(2, '0')).join('');
+export const setLook = (k, c) => { const s = settings(); LOOK = k || s.pdfLook || 'classic'; OR = c || s.pdfColor || '#D95700'; HF = LOOK === 'modern' ? OR : LOOK === 'minimal' ? null : BK; HT = LOOK === 'minimal' ? BK : '#FFFFFF'; TF = LOOK === 'minimal' ? null : OR; TT = LOOK === 'minimal' ? BK : '#FFFFFF'; ROW = LOOK === 'modern' ? tint(OR, .07) : null; };
 let lib, fonts = new Set();
 const b64 = async f => { const r = await fetch(f); if (!r.ok) throw new Error('offline ' + f); const u = new Uint8Array(await r.arrayBuffer()); let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768)); return btoa(s); };
 const need = async text => {
@@ -24,26 +29,28 @@ export const T = s => {
 const tx = (s, o = {}) => ({ text: T(s), ...o });
 const addr = p => [p.addr1, p.addr2, [p.city, p.pin].filter(Boolean).join(' - ')].filter(Boolean).join(', ');
 const cell = (s, o = {}) => ({ text: typeof s === 'string' ? T(s) : s, ...o });
-const head = (s, a = 'right') => ({ text: s, color: '#FFFFFF', bold: true, fontSize: 8, alignment: a, margin: [0, 2, 0, 2] });
-const grid = { hLineWidth: (i, n) => i === 0 ? 0 : i === n.table.body.length ? .8 : .5, vLineWidth: () => 0, hLineColor: (i, n) => i === n.table.body.length ? BK : LN, fillColor: i => i === 0 ? BK : null, paddingTop: () => 4, paddingBottom: () => 4, paddingLeft: () => 5, paddingRight: () => 5 };
+const head = (s, a = 'right') => ({ text: s, color: HT, bold: true, fontSize: 8, alignment: a, margin: [0, 2, 0, 2] });
+const grid = { hLineWidth: (i, n) => i === 0 ? (LOOK === 'minimal' ? .9 : 0) : i === 1 && LOOK === 'minimal' ? .9 : i === n.table.body.length ? .8 : .5, vLineWidth: () => 0, hLineColor: (i, n) => i === n.table.body.length || (i < 2 && LOOK === 'minimal') ? BK : LN, fillColor: i => i === 0 ? HF : ROW && i % 2 === 0 ? ROW : null, paddingTop: () => 4, paddingBottom: () => 4, paddingLeft: () => 5, paddingRight: () => 5 };
 const kv = rows => ({ table: { widths: ['auto', '*'], body: rows.filter(r => r[1]).map(([k, v]) => [{ text: k, color: GR, fontSize: 8.5 }, tx(v, { bold: true, fontSize: 8.5, alignment: 'right' })]) }, layout: { hLineWidth: () => 0, vLineWidth: () => 0, paddingTop: () => 1.2, paddingBottom: () => 1.2, paddingLeft: () => 0, paddingRight: () => 0 } });
 const party = (title, c) => ({ stack: [{ text: title, color: OR, bold: true, fontSize: 8, margin: [0, 0, 0, 2] }, tx(c.name, { bold: true, fontSize: 11 }), ...(c.contact ? [tx('Attn: ' + c.contact)] : []), ...(addr(c) ? [tx(addr(c))] : []), ...(c.state ? [tx('State: ' + stateName(c.state))] : []), ...(c.gstin ? [{ text: ['GSTIN: ', { text: c.gstin, bold: true }] }] : []), ...(c.pan && !c.gstin ? [tx('PAN: ' + c.pan)] : []), ...(c.phone ? [tx('Phone: ' + c.phone)] : [])], fontSize: 9, lineHeight: 1.12 });
 const upiUri = (b, name, amt, no) => b?.upi ? `upi://pay?pa=${encodeURIComponent(b.upi).replace('%40', '@')}&pn=${encodeURIComponent(name)}&am=${paiseStr(amt)}&cu=INR&tn=${encodeURIComponent(no)}` : '';
 export const upiLink = (i) => upiUri(i.bank, i.co.name, balance(i), i.no);
 
 const shell = async (co, title, sub, content, o = {}) => {
+  const modern = LOOK === 'modern', plainT = LOOK === 'minimal', wide = o.wide ? 842 : 595;
   const logo = await loadFile(co.logoId).catch(() => null), contact = [co.phone, co.email, co.web].filter(Boolean).join('   |   ');
   const mark = S.mode === 'demo' ? 'SAMPLE' : o.mark;
   const def = {
-    pageSize: 'A4', pageMargins: [36, 40, 36, 46], defaultStyle: { font: 'noto', fontSize: 9, color: BK, lineHeight: 1.08 }, info: { title: `${title} ${o.no || ''}`.trim(), author: co.name },
+    pageSize: 'A4', ...(o.wide ? { pageOrientation: 'landscape' } : {}), pageMargins: [36, 40, 36, 46], defaultStyle: { font: 'noto', fontSize: 9, color: BK, lineHeight: 1.08 }, info: { title: `${title} ${o.no || ''}`.trim(), author: co.name },
     ...(mark ? { watermark: { text: mark, color: mark === 'CANCELLED' ? '#C62828' : '#777777', opacity: .1, bold: true, font: 'barlow' } } : {}),
-    background: (p, size) => [{ canvas: [{ type: 'rect', x: 0, y: 0, w: size.width, h: 12, color: BK }, { type: 'rect', x: 0, y: 12, w: size.width, h: 3, color: OR }] }],
+    background: (p, size) => plainT ? [] : modern ? [{ canvas: [{ type: 'rect', x: 0, y: 0, w: size.width, h: 8, color: OR }] }] : [{ canvas: [{ type: 'rect', x: 0, y: 0, w: size.width, h: 12, color: BK }, { type: 'rect', x: 0, y: 12, w: size.width, h: 3, color: OR }] }],
     footer: (p, n) => ({ margin: [36, 10, 36, 0], columns: [tx(contact, { fontSize: 7.5, color: GR }), { text: `${o.no ? o.no + '   |   ' : ''}Page ${p} of ${n}`, alignment: 'right', fontSize: 7.5, color: GR, width: 'auto' }] }),
     content: [
+      ...(modern ? [{ canvas: [{ type: 'rect', x: 0, y: 0, w: wide, h: 62, color: OR }], absolutePosition: { x: 0, y: 0 } }, { text: title, font: 'barlow', fontSize: 24, color: '#FFFFFF', absolutePosition: { x: 36, y: 18 } }, { columns: [{ width: wide - 72, text: [o.no || '', sub ? (o.no ? '\n' : '') + sub : ''].join(''), alignment: 'right', color: '#FFFFFF', fontSize: 9.5, bold: true }], absolutePosition: { x: 36, y: o.no && sub ? 18 : 25 } }, { text: '', margin: [0, 22, 0, 0] }] : []),
       { columns: [
         { width: '*', stack: [...(logo ? [{ image: logo, fit: [150, 52], margin: [0, 0, 0, 5] }] : co.brand ? [tx(co.brand, { font: /[\u0900-\u09ff]/.test(co.brand) ? undefined : 'barlow', fontSize: 20, color: OR })] : []), tx(co.name, { bold: true, fontSize: 11.5 }), ...(addr(co) ? [tx(addr(co), { fontSize: 8.5, color: GR })] : []), { text: [co.state ? 'State: ' + stateName(co.state) : '', co.gstin ? '   GSTIN: ' : '', { text: co.gstin || '', bold: true, color: BK }, co.pan ? '   PAN: ' + co.pan : ''], fontSize: 8.5, color: GR, margin: [0, 1, 0, 0] }] },
-        { width: 'auto', stack: [{ text: title, font: 'barlow', fontSize: 21, alignment: 'right', lineHeight: 1 }, ...(sub ? [{ text: sub, fontSize: 8, color: GR, alignment: 'right', margin: [0, 2, 0, 0] }] : [])] }], columnGap: 16 },
-      { canvas: [{ type: 'line', x1: 0, y1: 0, x2: 523, y2: 0, lineWidth: 1, lineColor: BK }], margin: [0, 9, 0, 9] }, ...content]
+        { width: 'auto', stack: modern ? [] : [{ text: title, font: 'barlow', fontSize: plainT ? 16 : 21, color: plainT ? GR : BK, alignment: 'right', lineHeight: 1 }, ...(sub ? [{ text: sub, fontSize: 8, color: GR, alignment: 'right', margin: [0, 2, 0, 0] }] : [])] }], columnGap: 16 },
+      { canvas: [{ type: 'line', x1: 0, y1: 0, x2: wide - 72, y2: 0, lineWidth: modern ? 1.4 : plainT ? .6 : 1, lineColor: modern ? OR : BK }], margin: [0, 9, 0, 9] }, ...content]
   };
   await need(JSON.stringify(def.content) + contact + co.name);
   return def;
@@ -77,14 +84,20 @@ const totalBox = (d, extra = []) => {
   if (!d.rcm) { if (d.intra) rows.push(['CGST', inr(t.cgst)], [sgstLabel(d.pos), inr(t.sgst)]); else rows.push(['IGST', inr(t.igst)]); }
   if (t.roundOff) rows.push(['Round-off', (t.roundOff > 0 ? '+' : '') + inr(t.roundOff)]);
   const body = rows.map(([a, b]) => [{ text: a, color: GR }, { text: b, alignment: 'right' }]); const k = body.length;
-  body.push([{ text: 'Total', bold: true, fontSize: 11, color: '#fff' }, { text: '₹ ' + inr(t.total), bold: true, fontSize: 11, alignment: 'right', color: '#fff' }]);
+  body.push([{ text: 'Total', bold: true, fontSize: 11, color: TT }, { text: '₹ ' + inr(t.total), bold: true, fontSize: 11, alignment: 'right', color: TT }]);
   extra.forEach(([a, b, bold]) => body.push([{ text: a, color: bold ? BK : GR, bold: !!bold }, { text: b, alignment: 'right', bold: !!bold }]));
-  return { table: { widths: ['*', 'auto'], body }, layout: { hLineWidth: () => 0, vLineWidth: () => 0, fillColor: i => i === k ? OR : null, paddingTop: i => i === k ? 5 : 2.2, paddingBottom: i => i === k ? 5 : 2.2, paddingLeft: () => 7, paddingRight: () => 7 }, fontSize: 9 };
+  return { table: { widths: ['*', 'auto'], body }, layout: { hLineWidth: i => LOOK === 'minimal' && (i === k || i === k + 1) ? .9 : 0, vLineWidth: () => 0, fillColor: i => i === k ? TF : null, paddingTop: i => i === k ? 5 : 2.2, paddingBottom: i => i === k ? 5 : 2.2, paddingLeft: () => 7, paddingRight: () => 7 }, fontSize: 9 };
 };
 const bankBox = b => b ? { stack: [{ text: 'Bank details', color: OR, bold: true, fontSize: 8, margin: [0, 0, 0, 2] }, ...[['Account name', b.holder], ['Bank', [b.bank, b.branch].filter(Boolean).join(', ')], ['Account number', b.acno], ['IFSC', b.ifsc], ['UPI ID', b.upi]].filter(r => r[1]).map(([k, v]) => ({ text: [{ text: k + ': ', color: GR }, ...[].concat(T(v))], fontSize: 8.6 }))], margin: [0, 8, 0, 0] } : null;
 const block = (t, s) => s ? [{ text: t, color: OR, bold: true, fontSize: 8, margin: [0, 10, 0, 2] }, tx(s, { fontSize: 8.4, lineHeight: 1.18 })] : [];
 
 const greet = d => d.greet ? [{ text: d.greet, color: OR, bold: true, fontSize: 9, alignment: 'center', margin: [0, 14, 0, 0] }] : [];
+// The photos that the person chose to add, as the last page.
+const proofPage = async i => {
+  const f = i.proof?.pdf ? i.proof.files || [] : []; if (!f.length) return []; const im = (await Promise.all(f.map(x => loadFile(x.id).catch(() => null)))).filter(Boolean); if (!im.length) return [];
+  const one = im.length === 1, rows = []; for (let n = 0; n < im.length; n += one ? 1 : 2) rows.push({ unbreakable: true, columnGap: 14, margin: [0, 0, 0, 14], columns: im.slice(n, n + (one ? 1 : 2)).map(u => ({ width: '*', image: u, fit: one ? [523, 620] : [254, 300], alignment: 'center' })) });
+  return [{ text: 'Proof photos', pageBreak: 'before', color: OR, bold: true, fontSize: 13, margin: [0, 4, 0, 2] }, { text: `Invoice ${i.no || 'draft'}, ${i.client.name}`.replace(/[^\u0000-\u024f₹]/g, ''), color: GR, margin: [0, 0, 0, 12] }, ...rows];
+};
 const makers = {
   async quote(q, o = {}) {
     const pro = o.proforma, vt = validTill(q);
@@ -103,7 +116,7 @@ const makers = {
       ...(irn ? [{ margin: [0, 8, 0, 0], columnGap: 12, columns: [{ width: '*', stack: [{ text: 'E-invoice', color: OR, bold: true, fontSize: 8 }, { text: 'IRN: ' + irn.irn.replace(/(.{32})/g, '$1 '), fontSize: 8 }, { text: `Ack. no.: ${irn.ack || '-'}     Ack. date: ${fdate(irn.date) || '-'}`, fontSize: 8 }] }, ...(irn.qr ? [{ width: 'auto', qr: irn.qr, fit: 96, eccLevel: 'L' }] : [])] }] : []),
       ...(i.subject ? [{ text: ['Subject: ', ...[].concat(T(i.subject)).map(x => typeof x === 'string' ? { text: x, bold: true } : { ...x, bold: true })], margin: [0, 9, 0, 0] }] : []), { text: '', margin: [0, 9, 0, 0] }, itemTable(i),
       { unbreakable: true, margin: [0, 10, 0, 0], columnGap: 20, columns: [{ width: '*', stack: [{ text: 'Amount in words', color: OR, bold: true, fontSize: 8 }, { text: words(i.t.total), fontSize: 9 }, ...(i.rcm ? [{ text: `GST of ₹ ${inr(i.t.tax)} is payable by the recipient under reverse charge.`, fontSize: 8.5, margin: [0, 4, 0, 0] }] : []), ...(qd ? [{ text: `Quoted amount ₹ ${inr(qd.total)} (${qd.no}).  Additional discount ₹ ${inr(qd.disc)}.  Final amount ₹ ${inr(i.t.total)}.`, fontSize: 8.5, margin: [0, 5, 0, 0] }] : []), { columnGap: 10, columns: [{ width: '*', stack: [bankBox(i.bank) || ''] }, ...(uri ? [{ width: 76, stack: [{ qr: uri, fit: 72, eccLevel: 'M', margin: [0, 8, 0, 2] }, { text: 'Scan to pay by UPI', fontSize: 6.8, color: GR }] }] : [])] }] }, { width: 215, ...totalBox(i, extra) }] },
-      { ...taxTable(i), unbreakable: i.groups.length < 15 }, ...await sign(i.co, i.notes, i.terms), ...greet(i)], { no: i.no, mark: i.status === 'draft' ? 'DRAFT' : i.status === 'cancelled' ? 'CANCELLED' : '' });
+      { ...taxTable(i), unbreakable: i.groups.length < 15 }, ...await sign(i.co, i.notes, i.terms), ...greet(i), ...await proofPage(i)], { no: i.no, mark: i.status === 'draft' ? 'DRAFT' : i.status === 'cancelled' ? 'CANCELLED' : '' });
   },
   async credit(c) {
     return shell(c.co, 'CREDIT NOTE', '', [
@@ -130,6 +143,7 @@ const makers = {
 };
 // Staff receipt or salary slip, from the same list of facts that draws the picture.
 export const staffPdf = async s => {
+  setLook();
   const def = await shell(s.co, s.title, s.sub, [
     { columns: [{ width: '*', stack: [{ text: s.toLabel, color: OR, bold: true, fontSize: 8, margin: [0, 0, 0, 2] }, tx(s.to.name, { bold: true, fontSize: 12 }), ...(s.to.job ? [tx(s.to.job)] : []), ...(s.to.phone ? [tx('Phone: ' + s.to.phone)] : [])] }, { width: 250, ...kv(s.kv) }], columnGap: 20 },
     ...(s.lines ? [{ margin: [0, 14, 0, 0], table: { headerRows: 1, widths: ['*', 130], body: [[head('Details', 'left'), head('Amount (₹)')], ...s.lines.map(([k, v]) => [tx(k), cell(v, { alignment: 'right' })])] }, layout: grid }] : []),
@@ -138,14 +152,32 @@ export const staffPdf = async s => {
     { width: 190, margin: [0, 34, 0, 0], stack: [{ canvas: [{ type: 'line', x1: 0, y1: 0, x2: 190, y2: 0, lineWidth: .6, lineColor: GR }] }, { text: s.sign, fontSize: 8.5, color: GR, margin: [0, 3, 0, 0] }] }], { no: s.no, mark: s.mark });
   return lib.createPdf(def).getBlob();
 };
-export const makePdf = async (type, d) => { const def = await makers[type](d); return lib.createPdf(def).getBlob(); };
+export const makePdf = async (type, d, look, colour) => { setLook(look, colour); const def = await makers[type](d); return lib.createPdf(def).getBlob(); };
+// Several documents in one PDF.
+export const mergePdf = async (type, list) => {
+  setLook(); const defs = []; for (const d of list) defs.push(await makers[type](d)); const all = defs[0];
+  return lib.createPdf({ ...all, info: { title: 'Invoices' }, footer: (p, n) => ({ margin: [36, 10, 36, 0], text: `Page ${p} of ${n}`, alignment: 'right', fontSize: 7.5, color: GR }), content: defs.flatMap((x, i) => i ? [{ text: '', pageBreak: 'before' }, ...x.content] : x.content) }).getBlob();
+};
+// Lists for the accountant and the reports.
+export const tablesPdf = async ({ title, sub, tables }) => {
+  setLook(); const { text: val, right } = await import('./files.js');
+  const one = t => { const n = t.cols.length, fs = n > 13 ? 5.6 : n > 10 ? 6.4 : n > 7 ? 7.4 : 8.4, need = t.cols.map((c, i) => Math.min(26, Math.max(6, c[0].length * .85, ...t.rows.slice(0, 250).map(r => val(r[i], c[1]).length)))), s = need.reduce((a, b) => a + b, 0), W = need.map(x => x / s * (770 - n * 6)), c = (v, i, o = {}) => cell(val(v, t.cols[i][1]), { alignment: right(t.cols[i][1]) ? 'right' : 'left', ...o });
+    return { table: { headerRows: 1, dontBreakRows: true, widths: W, body: [t.cols.map(x => ({ ...head(x[0], right(x[1]) ? 'right' : 'left'), fontSize: fs })), ...t.rows.map(r => r.map((v, i) => c(v, i))), ...(t.foot ? [t.foot.map((v, i) => c(v, i, { bold: true }))] : [])] }, layout: { ...grid, paddingLeft: () => 3, paddingRight: () => 3, paddingTop: () => 3, paddingBottom: () => 3 }, fontSize: fs }; };
+  const def = await shell(profile(), title.length > 34 ? 'ACCOUNTS' : title.toUpperCase(), sub, tables.flatMap((t, i) => [{ text: t.title, bold: true, fontSize: 12, color: OR, margin: [0, i ? 18 : 0, 0, 3], headlineLevel: 1 }, ...(t.note ? [{ text: t.note, fontSize: 7.6, color: GR, margin: [0, 0, 0, 5] }] : []), t.rows.length ? one(t) : { text: 'No records for this period.', color: GR }]), { wide: true });
+  def.pageBreakBefore = (n, next) => n.headlineLevel === 1 && (Array.isArray(next) ? next : next?.getFollowingNodesOnPage?.() || [0, 0]).length === 0;
+  return lib.createPdf(def).getBlob();
+};
 export const pdfName = (type, d) => (({ quote: 'Quotation', proforma: 'Proforma', invoice: 'Invoice', credit: 'Credit-Note', receipt: d.kind === 'refund' ? 'Refund' : 'Receipt', statement: 'Statement' })[type] + '-' + (d.no || d.client?.name || 'Draft')).replace(/[^\p{L}\p{M}\d._-]+/gu, '-') + (S.mode === 'demo' ? '-SAMPLE' : '') + '.pdf';
 const phone = () => matchMedia('(pointer:coarse)').matches;
-export const viewPdf = async (type, d) => {
-  const b = await makePdf(type, d), name = pdfName(type, d);
-  if (phone() || !navigator.pdfViewerEnabled) { download(b, name); toast('PDF saved: ' + name); return; }
-  const u = URL.createObjectURL(b); const s = sheet({ title: name, size: 'full', body: h`<iframe class="pdf" src="${u}" title="PDF preview"></iframe>`, foot: h`<button type="button" class="btn main" data-dl>${icon('download')}<span>Download</span></button>`, onClose: () => URL.revokeObjectURL(u) });
-  $('[data-dl]', s.el).onclick = () => download(b, name);
+export const viewPdf = async (type, d) => showPdf(await makePdf(type, d), pdfName(type, d));
+// Shows a PDF with Print and Download on a PC. A phone saves it, or opens its own share menu.
+export const showPdf = async (b, name, print) => {
+  if (phone() || !navigator.pdfViewerEnabled) {
+    if (print && navigator.canShare) { const f = new File([b], name, { type: 'application/pdf' }); if (navigator.canShare({ files: [f] })) { const s = sheet({ title: 'Ready to print', size: 'small', body: h`<p class="lead">Open the PDF in your printer app from the share menu, or save it and print it from there.</p><div class="stackb">${btn('Share to print', '', { kind: 'main', icon: 'printer' })}${btn('Save PDF', '', { icon: 'download' })}</div>` }), [x, y] = s.el.querySelectorAll('.stackb button'); x.onclick = () => run(x, async () => { await navigator.share({ files: [f] }); s.close(); }); y.onclick = () => { download(b, name); s.close(); }; return; } }
+    download(b, name); toast('PDF saved: ' + name); return;
+  }
+  const u = URL.createObjectURL(b); const s = sheet({ title: name, size: 'full', body: h`<iframe class="pdf" src="${u}" title="PDF preview"></iframe>`, foot: h`<button type="button" class="btn" data-pr>${icon('printer')}<span>Print</span></button><button type="button" class="btn main" data-dl>${icon('download')}<span>Download</span></button>`, onClose: () => URL.revokeObjectURL(u) });
+  $('[data-dl]', s.el).onclick = () => download(b, name); const fr = $('iframe', s.el), go = () => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch { toast('Use the print button inside the preview.'); } }; $('[data-pr]', s.el).onclick = go; if (print) fr.addEventListener('load', () => setTimeout(go, 500), { once: true });
 };
 export const fill = (key, d, more = {}) => {
   const c = d.client || {}, v = { client: c.contact || c.name, number: d.no || '', date: fdate(d.date), amount: rs(d.t?.total ?? d.amount ?? 0), balance: rs(d.balance ?? (d.t && d.status === 'final' && d.paid != null ? balance(d) : 0)), due: fdate(d.due), company: d.co?.name || profile().name, upi: '', ...more };

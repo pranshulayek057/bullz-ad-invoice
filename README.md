@@ -1,6 +1,8 @@
-# Bullz Ad Invoice v1.8.0
+# Bullz Ad Invoice v1.9.0
 
 Quotations, tax invoices, credit notes, payments, purchases, expenses, reports and staff records for Bullz Ad. It works in the browser on phone and PC, and can be installed as an app on both.
+
+© 2026 Pranshu Layek. All rights reserved. The source is visible only because the app is hosted here. It may not be copied, changed or reused. See [Licence](#licence) and [Privacy](#privacy).
 
 **Try it first:** open the app and tap **Open practice mode**. It uses invented sample records and does not touch real data.
 
@@ -85,7 +87,14 @@ The values in `firebase-config.js` only identify the project. They are not secre
 | Bring clients or services from Excel | Clients or Services > Import |
 | Change the theme, moving background or festival look | Look button in the header |
 | Check for a new version | Settings > Check for updates (PC) or Check for app update (phone) |
-| Lock this phone or PC | Settings > This device > Set a PIN |
+| Lock this phone or PC | Settings > This device > Set a PIN. Then the lock button at the top, or Alt+L |
+| See one period or a graph | The period drop-down and **Dashboard** above each list |
+| Find anything | Search button, or Ctrl+K on a PC |
+| Bill a client every month | Open an invoice > More > Make this every month |
+| Send files to the accountant | Reports > Export for the accountant |
+| Change the PDF design | Settings > PDF design |
+| Switch an extra on or off | Settings > Features |
+| Choose the boxes on Home | Settings > Boxes on Home |
 | Download all records | Settings > Backup and reset |
 | Clear everything and start again (owner only) | Settings > Backup and reset > Full reset |
 
@@ -165,9 +174,9 @@ The database rules refuse these records to every user who is not an owner, inclu
 
 ### How many people can use it
 
-The app has no fixed limit on users. Each person can sign in on a phone and a PC. All users work on the records of **one business**; a second business needs its own copy of the app and its own Firebase project.
+The app has no fixed limit on users. Each person can sign in on a phone and a PC. Many businesses can use the same address: every owner has a separate company with its own records and staff.
 
-The practical limit is Firebase's free plan: 50,000 record reads and 20,000 writes a day, and 1 GB of storage, shared by all users. If a daily limit is reached, the app waits until it resets the next day, or the owner can move to the pay-as-you-go plan.
+The practical limit is Firebase's free plan: 50,000 record reads and 20,000 writes a day, and 1 GB of storage, shared by all companies and users of the project. If a daily limit is reached, the app waits until it resets the next day, or the owner can move to the pay-as-you-go plan.
 
 ## Good to know
 
@@ -178,15 +187,34 @@ The practical limit is Firebase's free plan: 50,000 record reads and 20,000 writ
 
 ## Updating
 
-Updates are compulsory. Every open device checks for a new version when it opens, when it comes back to the screen, and every 10 minutes. The update installs at once if nothing is being typed. Otherwise a countdown is shown: 1 minute for a quotation or invoice draft, which is saved first, and 3 minutes for an unsaved form. A device that is closed or offline updates the next time it opens with internet.
+Updates are compulsory and install by themselves. When the app opens with internet, it looks for a new version first and opens that one directly. While somebody is working, the new version is downloaded in the background, what is being typed is kept, and the app opens again in the new version. There is nothing to press. A device that is offline updates the next time it opens with internet.
 
 To release an update, change the version and the list of changes in `version.js`, change the title of this README, and upload the files again. Do **not** overwrite `firebase-config.js` with an empty one.
 
-After an update, Home shows a short list of what changed, **once to each user** on each device. It goes when it is closed, or when the person leaves Home after seeing it. The list comes from `version.js` and stays readable in *About*. **Check for updates** in Settings checks at once.
+After an update, a window on Home shows 3 to 5 changes, **once to each user** on each device. A first-time visitor does not see it. The list comes from `version.js` and stays readable in *About*. **Check for updates** in Settings checks at once.
 
 In **Auto**, a festival look starts 3 days before the festival and stops when its last day is over. The number of days is `LEAD` in `festive.js`. Festival dates that move each year are filled in the same file for India up to 2028. Where regions keep a festival on different days, both days are covered. Later years need a small update.
 
 If `firestore.rules` changed in a release, publish the new rules in Firebase **before** uploading the files.
+
+## Accountant export and Tally
+
+**Reports > Export for the accountant** makes one file for a period: Excel (one sheet for each list), Word, PDF, or **Excel for Tally**. The Tally file has one line for each ledger of each voucher, with the column names used by TallyPrime (Voucher Date, Voucher Type Name, Voucher Number, Ledger Name, Ledger Amount, Ledger Amount Dr/Cr, Voucher Narration). Debit and credit are equal in each voucher. Create the ledgers in TallyPrime first, and try the import on a copy of the company. Salaries are private to owners and are not in this file.
+
+## Monthly invoices
+
+A draft is made on the chosen day when an owner, or a person who may make invoices and change settings, opens the app. There is no server that works while the app is closed. Nothing is sent by itself.
+
+## What's new in 1.9.0
+
+- **Dashboards:** a large card for each month with a running line, and any figure as cards, bar graph, line graph, pie chart or table. Every list has a Dashboard button.
+- **Periods everywhere:** today, yesterday, last 3, 5, 7, 15 or 30 days, this month, last month, financial year, or your own dates. Lists can be sorted by date or amount.
+- **Export for the accountant** as Excel, Word, PDF or Excel for Tally. Every report also has Excel, Word, PDF and CSV.
+- **Search everything** (Ctrl+K), a **reminder bell**, unpaid invoices by age with a Remind button, **monthly invoices**, **proof photos** on invoices, and several invoices shared, printed, downloaded or marked as paid together.
+- **Three PDF designs** with your colour. Numbers, amounts and GST are the same in each.
+- **App lock** with a number keypad and a Lock now button, a profile button, and a privacy notice.
+- **Everything new is optional:** switch it on or off in **Settings > Features**.
+- **The database rules changed in this release** (proof photos on invoices).
 
 ## What's new in 1.8.0
 
@@ -256,6 +284,10 @@ If `firestore.rules` changed in a release, publish the new rules in Firebase **b
 
 First release.
 
----
+## Privacy
 
-© 2026 Pranshu Layek. All rights reserved. See `LICENSE.txt` and `THIRD-PARTY-LICENSES.txt`.
+The app stores the name, email, role and activity of each user, and the client, vendor and staff details that a company enters. The records are kept in the company's own area of the Firebase database in Mumbai, India, and on the signed-in devices. Only people with access to that company can read them, besides the person who manages the Firebase project. There is no advertising and no tracking. The full notice, with the rights under India's Digital Personal Data Protection Act, 2023, is in the app under **About > Privacy, terms and licences**.
+
+## Licence
+
+© 2026 Pranshu Layek. All rights reserved. This is not open-source software. See [LICENSE.txt](./LICENSE.txt). Fonts, icons and libraries of other authors keep their own licences: [THIRD-PARTY-LICENSES.txt](./THIRD-PARTY-LICENSES.txt).
