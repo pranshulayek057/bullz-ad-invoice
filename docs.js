@@ -9,6 +9,7 @@ import { receiveSheet, refundSheet } from './money.js';
 import { tops, isOpenQ, isSoonQ } from './insight.js';
 import { bulkInv, proofCard, recurFrom } from './extra.js';
 import { opt } from './views.js';
+import { sendReceipt } from './send.js';
 
 const vChips = [['dooh', 'Billboard', x => x.vertical === 'dooh'], ['dm', 'Digital marketing', x => x.vertical === 'dm']];
 const find = x => [x.no, x.client?.name, x.client?.contact, x.client?.phone, phoneDigits(x.client?.phone), x.subject, fdate(x.date), x.date, moneyFind(x.t?.total), x.quoteNo, x.po, x.lines?.map(l => l.desc + ' ' + (l.screenName || '')).join(' ')].join(' ');
@@ -29,7 +30,7 @@ export const quotesPage = root => listPage(root, {
 });
 export const invoicesPage = root => listPage(root, {
   key: 'invoices', title: 'Invoices', ph: 'Name, phone, number, date or amount', items: () => all('invoices').sort(byNew), find, actions: h`${opt('recur') ? link('Monthly', '#/recurring', { icon: 'repeat' }) : ''}${link('Credit notes', '#/credits', { icon: 'file-minus' })}${can('invoices', 2) ? btn('New invoice', 'newInvoice', { kind: 'main', icon: 'plus' }) : ''}`,
-  top: tops.invoices, date: i => i.date, amt: i => i.status === 'cancelled' ? 0 : i.t?.total, dash: [['client', 'By client', i => i.client?.name], ['service', 'By type', i => VERT[i.vertical]], ['status', 'By status', i => O.iStatus(i)[0]]], dashItems: () => all('invoices').filter(i => i.status === 'final'), dashNote: 'With GST, before credit notes.', bulk: bulkInv(), chips: [['due', 'Balance due', i => balance(i) > 0], ['overdue', 'Overdue', i => O.iStatus(i)[0] === 'Overdue'], ['paid', 'Paid', i => O.iStatus(i)[0] === 'Paid'], ['draft', 'Drafts', i => i.status === 'draft'], ['cancelled', 'Cancelled', i => i.status === 'cancelled'], ...vChips],
+  top: tops.invoices, date: i => i.date, amt: i => i.status === 'cancelled' ? 0 : i.t?.total, dash: [['client', 'By client', i => i.client?.name], ['service', 'By type', i => VERT[i.vertical]], ['status', 'By status', i => O.iStatus(i)[0]]], month: 'invoices', dashItems: () => all('invoices').filter(i => i.status === 'final'), dashNote: 'With GST, before credit notes.', bulk: bulkInv(), chips: [['due', 'Balance due', i => balance(i) > 0], ['overdue', 'Overdue', i => O.iStatus(i)[0] === 'Overdue'], ['paid', 'Paid', i => O.iStatus(i)[0] === 'Paid'], ['draft', 'Drafts', i => i.status === 'draft'], ['cancelled', 'Cancelled', i => i.status === 'cancelled'], ...vChips],
   row: i => row('#/invoice/' + i.id, h`${i.no || 'Draft'} <i>${i.client?.name || 'No client yet'}</i>`, [fdate(i.date), balance(i) > 0 && balance(i) !== i.t.total ? 'Balance ' + rs(balance(i)) : '', i.due && balance(i) > 0 ? 'Due ' + fdate(i.due) : ''].filter(Boolean).join(' · '), rs(i.t?.total), O.iStatus(i), '', '', i.status === 'draft' ? [can('invoices', 2) && ['Edit', '', '', 'pencil', '', `#/invoice/${i.id}/edit`], canDel('invoices') && ['Delete', 'del', 'invoices:' + i.id, 'trash-2', 'bad']] : [balance(i) > 0 && can('payments', 2) && ['Receive', 'receive', i.id, 'wallet'], ['Share', 'share', 'invoice:' + i.id, 'share-2', 'go']]),
   none: ['No invoices yet', 'Make an invoice from a quotation, or directly.', can('invoices', 2) ? btn('New invoice', 'newInvoice', { kind: 'main', icon: 'plus' }) : '']
 });
@@ -72,7 +73,7 @@ export const invoicePage = (root, { id }) => {
       ${fin && b < 0 ? h`<p class="note">${rs(-b)} is to be refunded to the client. ${can('payments', 2) ? btn('Record refund', 'refundInv', { id, kind: 'small' }) : ''}</p>` : ''}
       <div class="cols"><div>${card('', facts([['Client', h`<a href="#/client/${i.clientId}">${i.client?.name || '-'}</a>`], ['GSTIN', i.client?.gstin], ['Invoice date', fdate(i.date)], ['Due date', fdate(i.due)], ['Place of supply', stateName(i.pos)], ['Subject', i.subject], ['PO / release order', [i.po, fdate(i.poDate)].filter(Boolean).join(', ')], ['Quotation', i.quoteId ? h`<a href="#/quote/${i.quoteId}">${i.quoteNo}</a>` : ''], ['Quoted amount', i.quoted ? `${rs(i.quoted.total)}, additional discount ${rs(i.quoted.disc)}` : ''], ['Reverse charge', i.rcm ? 'Yes' : ''], ['IRN', i.irn?.irn], ['Sent on', fdate(i.sent)]]))}${card('Items', lineRows(i))}${i.notes ? card('Notes', h`<p class="pre-w">${i.notes}</p>`) : ''}${i.terms ? card('Terms and conditions', h`<p class="pre-w">${i.terms}</p>`) : ''}</div>
       <aside>${card('Amount', sumBox(i, fin ? [...(i.credited ? [['Credit notes', '-' + rs(i.credited)]] : []), ...(i.paid ? [['Received, with TDS', '-' + rs(i.paid)]] : []), [b < 0 ? 'To be refunded' : 'Balance due', h`<span class="${b > 0 ? 'hot' : ''}">${rs(Math.abs(b))}</span>`]] : []))}
-      ${pays.length ? card('Payments', h`<ul class="mini">${pays.map(p => { const amt = [...p.allocs, ...p.applied].filter(a => a.inv === id).reduce((n, a) => n + a.amt, 0); return h`<li><a href="#/payment/${p.id}">${p.no}</a><span>${fdate(p.date)}</span><b>${p.kind === 'refund' ? '-' + rs(p.amount) : rs(amt)}</b></li>`; })}</ul>`) : ''}
+      ${pays.length ? card('Payments', h`<ul class="mini">${pays.map(p => { const amt = [...p.allocs, ...p.applied].filter(a => a.inv === id).reduce((n, a) => n + a.amt, 0); return h`<li><a href="#/payment/${p.id}">${p.no}</a><span>${O.when(p)}<br>${O.modeText(p)}</span><b>${p.kind === 'refund' ? '-' + rs(p.amount) : rs(amt)}</b></li>`; })}</ul>`) : ''}
       ${cr.length ? card('Credit notes', h`<ul class="mini">${cr.map(c => h`<li><a href="#/credit/${c.id}">${c.no}</a><span>${c.status === 'cancelled' ? 'Cancelled' : fdate(c.date)}</span><b>${rs(c.t.total)}</b></li>`)}</ul>`) : ''}${proofCard(i)}</aside></div>`.s;
   };
   draw(); return draw;
@@ -87,7 +88,7 @@ export const creditPage = (root, { id }) => {
 const KIND = { quote: 'quotes', invoice: 'invoices', credit: 'credits', receipt: 'payments', proforma: 'quotes' };
 export const forPdf = (type, id) => { const d = get(KIND[type], id); if (d.status !== 'draft') return d; if (!d.clientId || !d.lines.length) throw new Note('Select a client and add at least one item to see the preview.'); return O.freezePreview(d); };
 A.pdf = el => { const [t, id] = el.dataset.id.split(':'); return viewPdf(t, forPdf(t, id)); };
-A.share = el => { const [t, id] = el.dataset.id.split(':'), d = get(KIND[t], id); return share(t, d, t, ['quote', 'invoice', 'credit'].includes(t) && can(t === 'quote' ? 'quotes' : 'invoices', 2) ? () => O.markSent(KIND[t], d)?.catch(() => { }) : null); };
+A.share = el => { const [t, id] = el.dataset.id.split(':'), d = get(KIND[t], id); if (t === 'receipt') return sendReceipt(d); return share(t, d, t, ['quote', 'invoice', 'credit'].includes(t) && can(t === 'quote' ? 'quotes' : 'invoices', 2) ? () => O.markSent(KIND[t], d)?.catch(() => { }) : null); };
 A.remind = el => share('invoice', get('invoices', el.dataset.id), 'reminder');
 export const finaliseFlow = async (col, d) => {
   const e = O.check(col, d); if (e.length) { await problems(e); return null; }

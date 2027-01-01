@@ -10,6 +10,9 @@ export const OPTS = [
   ['bell', 'Reminders (bell)', 'Payments due, overdue invoices, quotations without a reply and staff waiting.', 'bell'],
   ['period', 'Period and sorting in lists', 'Today, last 3, 5, 7, 15 or 30 days, this month, or your own dates.', 'calendar-days'],
   ['dash', 'Dashboard in every section', 'A Dashboard button beside the list: cards, bar graph, line graph, pie chart or table.', 'chart-column'],
+  ['month', 'Month dashboards', 'Daily bars, running total, budgets, forecast, insights and the entries of a month.', 'chart-both'],
+  ['split', 'Split payments', 'One payment in parts, for example some cash and some UPI.', 'split'],
+  ['ask', 'Payment requests', 'Ask a client for a payment with a date, and send it as a picture or PDF.', 'message-circle'],
   ['bulk', 'Select several invoices', 'Share, print, download or mark as paid together.', 'list-checks'],
   ['recur', 'Monthly invoices', 'A draft is made by itself on the chosen day. You check it and send it.', 'repeat'],
   ['proof', 'Proof photos on invoices', 'Photos of the billboard or advertisement, also as the last page of the PDF.', 'image'],
@@ -52,7 +55,7 @@ export const TYPES = [['cards', 'Cards'], ['bar', 'Bar graph'], ['line', 'Line g
 const COL = ['c1', 'c2', 'c3', 'c4', 'c5'], SORTG = [['hi', 'Highest first'], ['lo', 'Lowest first'], ['n', 'Most entries'], ['az', 'A to Z']];
 const dd = d => fdate(d).replace(/ \d{4}$/, '');
 // Groups a list. by: [key, label, x => name]. day and month are always offered.
-const grouped = (list, f, o) => { const m = new Map(); for (const x of list) { const k = f(x) || 'Other'; if (!m.has(k)) m.set(k, { k, name: k, v: 0, l: [] }); const g = m.get(k); g.v += o.amt(x) || 0; g.l.push(x); } return [...m.values()]; };
+const grouped = (list, f, o, parts) => { const m = new Map(); for (const x of list) for (const [n, v] of parts ? parts(x) : [[f(x), o.amt(x)]]) { const k = n || 'Other'; if (!m.has(k)) m.set(k, { k, name: k, v: 0, l: [] }); const g = m.get(k); g.v += v || 0; if (g.l.at(-1) !== x) g.l.push(x); } return [...m.values()]; };
 const timeline = (list, o, r) => {
   const ds = list.map(o.date).filter(Boolean).sort(); if (!ds.length) return { pts: [], month: false }; const t = today(); let a = r && r[0] > '1' ? r[0] : ds[0], b = r && r[1] < '9' ? r[1] : ds.at(-1); if (b > t && ds.at(-1) <= t) b = t; if (a > b) a = b;
   const month = daysBetween(a, b) > 62, pts = [], sum = {}; for (const x of list) { const d = o.date(x); if (d) { const k = month ? d.slice(0, 7) : d; (sum[k] ||= { v: 0, l: [] }).v += o.amt(x) || 0; sum[k].l.push(x); } }
@@ -78,7 +81,7 @@ export const dataView = (host, o) => {
   const draw = () => {
     const r = o.fixed ? o.fixed() : perRange(m.p, m.from, m.to), list = o.items().filter(x => inPer(r, o.date(x))), tot = list.reduce((n, x) => n + (o.amt(x) || 0), 0), time = m.type === 'line' || m.by === 'day' || m.by === 'month';
     let g; if (time) { if (m.by === 'month' && m.type !== 'line') g = grouped(list, x => (o.date(x) || '').slice(0, 7), o).sort((a, b) => a.k.localeCompare(b.k)).map(x => ({ ...x, name: x.k === 'Other' ? x.k : monthLabel(x.k + '-01') })); else g = timeline(list, o, r).pts; if (m.type !== 'line' && m.type !== 'bar') g = g.filter(x => x.l.length).reverse(); }
-    else { g = grouped(list, o.by.find(b => b[0] === m.by)[2], o); g.sort(m.sort === 'az' ? (a, b) => a.name.localeCompare(b.name) : m.sort === 'n' ? (a, b) => b.l.length - a.l.length : m.sort === 'lo' ? (a, b) => a.v - b.v : (a, b) => b.v - a.v); }
+    else { const B = o.by.find(b => b[0] === m.by); g = grouped(list, B[2], o, B[3]); g.sort(m.sort === 'az' ? (a, b) => a.name.localeCompare(b.name) : m.sort === 'n' ? (a, b) => b.l.length - a.l.length : m.sort === 'lo' ? (a, b) => a.v - b.v : (a, b) => b.v - a.v); }
     now = m.type === 'bar' && !time ? fold(g, 12) : m.type === 'pie' ? fold([...g].filter(x => x.v > 0).sort((a, b) => b.v - a.v), 6) : g; const top = Math.max(1, ...now.map(x => x.v)), few = now.slice(0, m.all ? 1e4 : 24);
     const body = !list.length ? h`<p class="none">${o.items().length ? 'Nothing in this period. Choose a longer one above.' : o.none || 'Nothing recorded yet.'}</p>` : m.type === 'bar' ? bars(now) : m.type === 'line' ? line(now)
       : m.type === 'pie' ? now.length ? h`<div class="dn big3">${donut(now.map((x, i) => [x.v, COL[i] || 'mu']), short(tot), count(list.length), now.map(x => `${x.name} ${pctOf(x.v, tot)} percent`).join(', '))}<div class="keys2">${now.map((x, i) => h`<button type="button" class="ky" data-g="${i}"><i class="${COL[i] || 'mu'}"></i><span>${x.name}</span><b>${rz(x.v)}</b><small>${pctOf(x.v, tot)}%</small></button>`)}</div></div>` : h`<p class="none">There is no amount to draw in this period.</p>`

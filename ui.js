@@ -94,7 +94,7 @@ export const ask = o => new Promise(res => {
   });
   const yes = $('[data-yes]', s.el);
   const go = () => run(yes, async () => { if (o.fields) { val = readForm($('form', s.el), o.fields); if (!val) return; $$('#toasts .bad').forEach(n => n.remove()); if (o.check) { const e = await o.check(val); if (e) { toast(e, { tone: 'bad', ms: 7000 }); val = false; return; } } } else val = true; s.close(); });
-  yes.onclick = go; const no = $('[data-no]', s.el); if (no) no.onclick = () => { val = false; s.close(); };
+  for (const f of o.fields || []) CUSTOM[f.t]?.init($('form', s.el), f, o.values?.[f.k]); yes.onclick = go; const no = $('[data-no]', s.el); if (no) no.onclick = () => { val = false; s.close(); };
   $('form', s.el)?.addEventListener('submit', e => { e.preventDefault(); go(); });
   if (!o.fields) setTimeout(() => yes.focus(), 40);
 });
@@ -105,7 +105,10 @@ const peek = (b, on) => { const n = b.previousElementSibling; n.type = on ? 'tex
 A.eye = b => { peek(b, b.previousElementSibling.type === 'password'); b.previousElementSibling.focus(); };
 addEventListener('submit', e => $$('.eyew button[aria-pressed=true]', e.target).forEach(b => peek(b, false)), true);
 let fid = 0;
+// Field types that are drawn by other files: { html(f, value), init(form, f, value), read(form, f, result) -> true when correct }.
+export const CUSTOM = {};
 export const field = (f, v) => {
+  if (CUSTOM[f.t]) return CUSTOM[f.t].html(f, v);
   const id = 'f' + (++fid), val = v ?? f.v ?? '', req = f.req ? raw('required aria-required="true"') : '', nm = raw(`id="${id}" name="${esc(f.k)}" aria-describedby="${id}e"`);
   const show = f.t === 'money' ? (typeof val === 'number' ? paiseIn(val) : val) : f.t === 'num' ? (typeof val === 'number' ? milliStr(val) : val) : f.t === 'pct' ? (typeof val === 'number' ? bpsStr(val) : val) : val;
   let c;
@@ -126,6 +129,7 @@ export const setErr = (form, k, msg) => { const w = $(`[data-f="${k}"]`, form); 
 export const readForm = (form, fields) => {
   const r = {}; let bad = null;
   for (const f of fields) {
+    if (CUSTOM[f.t]) { const b = CUSTOM[f.t].read(form, f, r); if (b && !bad) bad = b; continue; }
     const n = form.elements[f.k]; if (!n) continue;
     let v = f.t === 'check' ? n.checked : f.t === 'file' ? [...n.files] : n.value ?? '', e = '';
     if (typeof v === 'string') { v = f.t === 'password' ? v : v.trim(); if (f.upper) v = v.toUpperCase().replace(/\s/g, ''); }
@@ -154,7 +158,7 @@ export const formSheet = o => {
   const form = $('form', s.el), save = $('[data-save]', s.el);
   const go = () => run(save, async () => { const v = readForm(form, o.fields); if (!v) return; const r = await o.onSave(v, s, form); if (r !== false) { s.dirty = false; s.close(); } });
   save.onclick = go; form.addEventListener('submit', e => { e.preventDefault(); go(); });
-  form.addEventListener('input', () => { s.dirty = true; }); s.formTitle = o.title; o.ready?.(form, s); refill(form, s, o.title); return s;
+  form.addEventListener('input', () => { s.dirty = true; }); s.formTitle = o.title; for (const f of o.fields) CUSTOM[f.t]?.init(form, f, o.values?.[f.k]); o.ready?.(form, s); refill(form, s, o.title); return s;
 };
 // Searchable list. items: [{id,title,sub,right}], returns the chosen id, or 'new'
 export const pick = o => new Promise(res => {

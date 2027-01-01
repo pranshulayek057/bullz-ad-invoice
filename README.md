@@ -1,4 +1,4 @@
-# Bullz Ad Invoice v1.9.0
+# Bullz Ad Invoice v1.10.0
 
 Quotations, tax invoices, credit notes, payments, purchases, expenses, reports and staff records for Bullz Ad. It works in the browser on phone and PC, and can be installed as an app on both.
 
@@ -79,6 +79,12 @@ The values in `firebase-config.js` only identify the project. They are not secre
 | Customer returns with a quotation | Open it > Customer accepted |
 | Correct an invoice | Open it > More > Cancel and make a corrected copy, or Credit note |
 | Record a payment, TDS or advance | Payments > Receive payment |
+| Part cash, part UPI | In any payment window, **Add another mode** |
+| Correct or delete a payment | Open it > Edit or Delete |
+| Ask a client for a payment | Open the client > Request payment |
+| See one month in detail | Dashboard above Invoices, Payments, Expenses, Purchases or Staff |
+| Set budgets or a target | In the same dashboard |
+| PAID, DUE mark and signature | Settings > PDF design, or the switches in the Share window |
 | Give a person access to the app | Settings > Users > Invite staff, then Approve |
 | Start as a new business owner | Sign up > Owner on the first page |
 | Add staff, attendance, work or salary (owner only) | Staff |
@@ -157,7 +163,8 @@ The icon on the home screen or taskbar is part of the app files (`icon-*.png`) a
 
 - Open a record and choose **More > Delete**, or **Delete** in its menu. **Undo** appears at once, and the record stays in **Settings > Deleted items**, with the name of the person, the time and the reason. **Restore** puts it back.
 - Only an owner can delete at first. To allow a staff member, open **Users**, tap the person, choose **Change access** and set *Delete and restore records* to Yes. Set it to No to take it back. The database rules enforce this.
-- Finalised invoices, credit notes, payments and vendor bills are never deleted. They are cancelled or reversed, so that every number stays in the records. A client or vendor with documents, and a staff member with payments, can be archived or marked as left.
+- Payments can be edited or deleted. The number stays the same after an edit and is not used again after a delete, the balance of the invoice, bill or person follows, and the history keeps the old values. Editing needs the permission *Edit payments, cancel finalised records*, and deleting needs *Delete and restore records*.
+- Finalised invoices, credit notes and vendor bills are never deleted. They are cancelled, so that every number stays in the records. A client or vendor with documents, and a staff member with payments, can be archived or marked as left.
 - **Delete forever** and **Clear all** in Deleted items are only for an owner. They empty the record and its attachments on every device, and cannot be undone. An empty mark stays in the database so that every device removes the record, and the history keeps the name, the person and the time.
 
 ## Staff section (owner only)
@@ -204,6 +211,16 @@ If `firestore.rules` changed in a release, publish the new rules in Firebase **b
 ## Monthly invoices
 
 A draft is made on the chosen day when an owner, or a person who may make invoices and change settings, opens the app. There is no server that works while the app is closed. Nothing is sent by itself.
+
+## What's new in 1.10.0
+
+- **Month dashboards** in Invoices, Payments, Expenses, Purchases and Staff, and on Home: daily bars, running total with last month, budgets and targets, forecast, insights, payment modes, comparison of two months, and all entries with search and export.
+- **Split payments:** one payment in several modes, each with its own account and optional reference. Receipts, reports, exports and the Tally file count each part in its own mode. New reports: *Totals by payment mode* and *Cash and bank book*.
+- **Edit and delete payments,** with date and time. An entry that is made later shows both dates.
+- **Request a payment** from a client's page, with a "pay before" date, as JPG, PNG or PDF. Payment receipts are also available as JPG and PNG.
+- **Marks** PAID, PARTLY PAID, DUE and OVERDUE, and a switch for the signature, for each document.
+- **New menu** on PC and phone, with a small version on a PC. Buttons in the header no longer show scroll bars on Windows.
+- Older records are not changed. **The database rules changed in this release** (editing and deleting payments).
 
 ## What's new in 1.9.0
 

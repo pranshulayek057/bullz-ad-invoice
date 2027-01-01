@@ -36,6 +36,13 @@ service cloud.firestore {
     function sameGone() { return request.resource.data.get('gone', '') == resource.data.get('gone', ''); }
     function delOnly() { return may('del') && mine() && changed(['gone', 'goneBy', 'goneWhy', 'upd', 'by', 'byName']); }
     // Delete forever: only an owner, only a record that is in Deleted items already. The content goes, and an empty mark stays, so that every device removes it.
+    // A payment is deleted (final to deleted, or a reversed one only hidden) and restored with the same permission as other records.
+    function payDel() {
+      return may('del') && mine() && changed(['status', 'gone', 'goneBy', 'goneWhy', 'upd', 'by', 'byName'])
+        && ((resource.data.status == 'final' && st() == 'deleted' && request.resource.data.gone != '')
+          || (resource.data.status == 'deleted' && st() == 'final' && request.resource.data.gone == '')
+          || (resource.data.status == 'cancelled' && st() == 'cancelled'));
+    }
     function wiped() {
       return owner() && mine() && request.resource.data.wiped == true && request.resource.data.gone != ''
         && (resource.data.get('gone', '') != '' || resource.data.get('status', '') == 'deleted')
@@ -174,8 +181,12 @@ service cloud.firestore {
       allow delete: if clearing();
       allow read: if can('payments', 1);
       allow create: if restoring() || (can('payments', 2) && mine() && st() == 'final' && numbered('receipt', id));
+      allow update: if wiped();
+      // A correction never touches the number, the client or the kind. It needs the same permission as a reversal.
       allow update: if mine() && can('payments', 2) && resource.data.status == 'final'
-        && (changed(['applied', 'advUsed', 'sent', 'upd', 'by', 'byName']) || (st() == 'cancelled' && may('cancel') && changed(['status', 'cancel', 'upd', 'by', 'byName'])));
+        && (changed(['applied', 'advUsed', 'sent', 'upd', 'by', 'byName']) || (st() == 'cancelled' && may('cancel') && changed(['status', 'cancel', 'upd', 'by', 'byName']))
+          || (may('cancel') && changed(['date', 'time', 'amount', 'tds', 'mode', 'ref', 'chq', 'account', 'accountName', 'parts', 'notes', 'allocs', 'adv', 'advUsed', 'applied', 'advPos', 'advGst', 'advFor', 'advTax', 'intra', 'upd', 'by', 'byName'])));
+      allow update: if can('payments', 2) && payDel();
     }
     match /vendors/{id} {
       allow delete: if clearing();
@@ -199,7 +210,10 @@ service cloud.firestore {
       allow delete: if clearing();
       allow read: if can('purchases', 1);
       allow create: if restoring() || (can('purchases', 2) && mine() && st() == 'final');
-      allow update: if mine() && can('purchases', 2) && resource.data.status == 'final' && st() == 'cancelled' && may('cancel') && changed(['status', 'cancel', 'upd', 'by', 'byName']);
+      allow update: if wiped();
+      allow update: if mine() && can('purchases', 2) && may('cancel') && resource.data.status == 'final'
+        && ((st() == 'cancelled' && changed(['status', 'cancel', 'upd', 'by', 'byName'])) || changed(['date', 'time', 'amount', 'tds', 'mode', 'ref', 'chq', 'account', 'accountName', 'parts', 'notes', 'upd', 'by', 'byName']));
+      allow update: if can('purchases', 2) && payDel();
     }
     match /expenses/{id} {
       allow delete: if clearing();
@@ -252,7 +266,10 @@ service cloud.firestore {
       allow create: if restoring() || (owner() && mine() && st() == 'final'
         && request.resource.data.seq == getAfter(/databases/$(db)/documents/co/$(co)/staffno/pay).data.last
         && getAfter(/databases/$(db)/documents/co/$(co)/staffno/pay).data.doc == id);
-      allow update: if owner() && mine() && resource.data.status == 'final' && st() == 'cancelled' && changed(['status', 'cancel', 'upd', 'by', 'byName']);
+      allow update: if wiped();
+      allow update: if owner() && mine() && resource.data.status == 'final'
+        && ((st() == 'cancelled' && changed(['status', 'cancel', 'upd', 'by', 'byName'])) || (st() == 'final' && request.resource.data.seq == resource.data.seq && request.resource.data.no == resource.data.no && request.resource.data.staffId == resource.data.staffId && sameGone()));
+      allow update: if owner() && payDel();
     }
     match /saudit/{id} {
       allow delete: if clearing();

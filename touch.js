@@ -1,18 +1,31 @@
 // Phone movements: the menu that slides in from the left, rows that slide open, and sliding back to the page before.
 import { h, $, $$, raw, icon, btn, sheet, sheetOpen, A, run } from './ui.js';
-import { S, can, may, isOwner, ls } from './store.js';
+import { S, all, can, may, isOwner, ls, waiting } from './store.js';
 import { opt } from './views.js';
-import { ROLES } from './core.js';
+import { ROLES, today, balance } from './core.js';
+import { owed, validTill } from './ops.js';
 import { word } from './word.js';
 const phone = () => innerWidth < 900;
 
 // ---------- the menu ----------
-export const SECTIONS = () => [
-  ['', [['home', 'Home', 'house'], ['quotes', 'Quotations', 'file-text', can('quotes')], ['invoices', 'Invoices', 'receipt-indian-rupee', can('invoices')], ['payments', 'Payments', 'wallet', can('payments')], ['clients', 'Clients', 'users']]],
-  ['Costs', [['purchases', 'Purchases', 'shopping-cart', can('purchases')], ['vendors', 'Vendors', 'truck', can('purchases')], ['expenses', 'Expenses', 'banknote', can('expenses')]]],
-  ['Lists and reports', [['services', 'Services', 'briefcase'], ['screens', 'Screens', 'monitor'], ['reports', 'Reports', 'chart-column', can('reports')], ['staff', 'Staff', 'user-check', isOwner()]]],
-  ['App', [['settings', 'Settings', 'settings'], ['users', 'Users', 'user-plus', isOwner()], ['deleted', 'Deleted items', 'trash-2', may('del')], ['help', 'Help', 'circle-help']]]
+export const SECTIONS = pc => [
+  ['', [['home', 'Home', 'house']]],
+  ['Billing', [['quotes', 'Quotations', 'file-text', can('quotes')], ['invoices', 'Invoices', 'receipt-indian-rupee', can('invoices')], ['payments', 'Payments', 'wallet', can('payments')], ['clients', 'Clients', 'users']]],
+  ['Costs', [['purchases', 'Purchases', 'shopping-cart', can('purchases')], ['vendors', 'Vendors', 'truck', can('purchases')], ['expenses', 'Expenses', 'banknote', can('expenses')], ['staff', 'Staff', 'user-check', isOwner()]]],
+  ['Lists and reports', [['services', 'Services', 'briefcase'], ['screens', 'Screens', 'monitor'], ['reports', 'Reports', 'chart-column', can('reports')]]],
+  ['App', [['settings', 'Settings', 'settings'], ...(pc ? [] : [['users', 'Users', 'user-plus', isOwner()], ['deleted', 'Deleted items', 'trash-2', may('del')], ['help', 'Help', 'circle-help']])]]
 ].map(([t, l]) => [t, l.filter(x => x[3] !== false)]).filter(g => g[1].length);
+// Small numbers in the menu: [count, red or not, what it means].
+const counts = () => {
+  const o = {}, t = today(), fin = c => all(c).filter(x => x.status === 'final'); if (S.state !== 'ready') return o;
+  if (can('invoices')) { const n = fin('invoices').filter(i => balance(i) > 0 && i.due && i.due < t).length; if (n) o.invoices = [n, 1, 'overdue']; }
+  if (can('quotes')) { const n = all('quotes').filter(q => q.status === 'final' && !(validTill(q) && validTill(q) < t)).length; if (n) o.quotes = [n, 0, 'open']; }
+  if (can('purchases')) { const n = fin('purchases').filter(p => owed(p) > 0 && p.due && p.due < t).length; if (n) o.purchases = [n, 1, 'overdue']; }
+  if (can('expenses')) { const n = fin('expenses').filter(x => x.nextDue && x.nextDue <= t).length; if (n) o.expenses = [n, 1, 'due']; }
+  if (isOwner()) { const n = waiting().length; if (n) o.users = o.settings = [n, 1, 'waiting for approval']; } return o;
+};
+export const navHtml = (pc, now = '') => SECTIONS(pc).map(([t, l]) => h`<div class="mg">${t ? h`<h3>${t}</h3>` : ''}<div class="ml2">${l.map(([k, n, ic]) => h`<a href="#/${k}" ${pc ? raw(`data-nav="${k}" title="${n}"`) : ''} class="k-${k} ${now === k ? 'on' : ''}"><span class="ti">${icon(ic)}</span><span class="mt">${n}</span><i class="mc" data-mc2="${k}" hidden></i></a>`)}</div></div>`);
+export const paintCounts = () => { const c = counts(); $$('[data-mc2]').forEach(n => { const v = c[n.dataset.mc2]; n.hidden = !v || (n.dataset.mc2 === 'settings' && !n.closest('.side')); if (v) { n.textContent = v[0] > 99 ? '99+' : v[0]; n.className = 'mc' + (v[1] ? ' red' : ''); n.title = `${v[0]} ${v[2]}`; n.setAttribute('aria-label', `${v[0]} ${v[2]}`); } }); };
 let menuNow = null, hook = null;
 export const onMenu = f => { hook = f; };   // fills in the logo and the sync line
 const width = p => p.offsetWidth || 310;
@@ -31,10 +44,10 @@ export const openMenu = quiet => {
   const s = menuNow = sheet({
     title: 'Menu', size: 'left', drag: pullLeft, onClose: () => { menuNow = null; },
     head: h`<span class="mhead"><span class="mk" data-logo><img src="icon-192.png" alt=""></span><span class="bt">${raw(word('BULLZ AD'))}<small class="tl">TARGET. ENGAGE. DOMINATE.</small></span></span>`,
-    body: h`<a class="mme" href="#/settings/account"><span class="av">${(S.me?.name || '?')[0].toUpperCase()}</span><span><b>${S.me?.name}</b><small>${ROLES[S.me?.role]?.[0] || 'Custom'}</small></span></a><nav aria-label="All sections">${SECTIONS().map(([t, l]) => h`${t ? h`<h3>${t}</h3>` : ''}${l.map(([k, n, ic]) => h`<a href="#/${k}" class="k-${k} ${(document.body.dataset.sec || sec) === k ? 'on' : ''}"><span class="ti">${icon(ic)}</span><span>${n}</span></a>`)}`)}</nav>`,
-    foot: h`${opt('find') ? btn('Search everything', 'findAll', { icon: 'search', kind: 'wide' }) : ''}<button type="button" class="syncrow" data-a="sync">${icon('cloud')}<small data-syncline></small></button>${btn('Check for app update', 'checkUpd', { icon: 'refresh-cw', kind: 'wide' })}<div class="mfoot">${btn('Look', 'quickLook', { icon: 'palette' })}${btn(S.mode === 'demo' ? 'Leave' : 'Sign out', 'signOut', { icon: 'log-out' })}</div>`
+    body: h`<a class="mme" href="#/settings/account"><span class="av">${(S.me?.name || '?')[0].toUpperCase()}</span><span><b>${S.me?.name}</b><small>${ROLES[S.me?.role]?.[0] || 'Custom'}</small></span>${icon('chevron-right')}</a><nav aria-label="All sections" class="mnu">${navHtml(false, document.body.dataset.sec || sec)}</nav>`,
+    foot: h`<button type="button" class="syncrow" data-a="sync">${icon('cloud')}<small data-syncline></small></button><div class="mft">${[opt('find') && ['findAll', 'search', 'Search', 'Search everything'], ['checkUpd', 'refresh-cw', 'Update', 'Check for app update'], ['quickLook', 'palette', 'Look', 'Look'], ['signOut', 'log-out', S.mode === 'demo' ? 'Leave' : 'Sign out', S.mode === 'demo' ? 'Leave' : 'Sign out']].filter(Boolean).map(([a, ic, l, full]) => h`<button type="button" data-a="${a}" aria-label="${full}">${icon(ic)}<span>${l}</span></button>`)}</div>`
   });
-  s.el.addEventListener('click', e => { if (e.target.closest('a[href]')) s.close(); }); if (quiet) $('.sheet', s.el).style.animation = 'none'; hook?.(); return s;
+  s.el.addEventListener('click', e => { if (e.target.closest('a[href]')) s.close(); }); if (quiet) $('.sheet', s.el).style.animation = 'none'; hook?.(); paintCounts(); return s;
 };
 A.menu = () => { openMenu(); };
 

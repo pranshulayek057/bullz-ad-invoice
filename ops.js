@@ -1,7 +1,7 @@
 // Business steps. Every official step runs as one transaction: all of it is saved, or none of it.
 import { span, addMonths, addDays, calc, taxOf, docNo, today, uid, clone, gstinError, balance, rs, milliStr, SERIES, STATES, fdate, mulDiv } from './core.js';
 import { greeting } from './festive.js';
-import { get, all, profile, settings, tx, put, Note } from './store.js';
+import { S, get, all, profile, settings, tx, put, Note } from './store.js';
 
 const sum = (a, f = x => x) => a.reduce((n, x) => n + (f(x) || 0), 0);
 export const coSnap = () => { const p = profile(), o = {}; for (const k of ['name', 'brand', 'tagline', 'addr1', 'addr2', 'city', 'pin', 'state', 'gstin', 'pan', 'phone', 'email', 'web', 'logoId', 'signId', 'signName', 'signRole']) o[k] = p[k] || ''; return o; };
@@ -158,10 +158,37 @@ export const cancelCredit = (id, reason) => tx(async t => {
   t.patch('invoices', i.id, { credited: i.credited - c.t.total, creditedLines: cl }); t.patch('credits', id, { status: 'cancelled', cancel: { date: today(), reason } }); t.log('Cancelled', 'credits', id, `${c.no}: ${reason}`);
 });
 
+// ---------- payment modes ----------
+// A payment can have several parts in different modes. Old payments, and payments in one mode, have no parts.
+export const partsOf = p => p?.parts?.length ? p.parts : [{ mode: p?.mode || '', amount: p?.amount || 0, account: p?.account || '', accountName: p?.accountName || '', ref: p?.ref || '', chq: p?.chq || '' }];
+export const isSplit = p => p?.parts?.length > 1;
+const whole = v => rs(v).replace(/\.00$/, '');
+export const refOf = (x, full) => { const r = x.ref || '', s = /card/i.test(x.mode) && /^\d{4}$/.test(r) ? 'ending ' + r : full || r.length < 11 ? r : r.slice(0, 5) + '…'; return [s, x.chq ? 'dated ' + fdate(x.chq) : ''].filter(Boolean).join(', '); };
+// "UPI", or "Cash ₹3,000 · UPI ₹2,000 (Ref 41237…)". With one: true, the reference of a single mode is added too.
+export const modeText = (p, full, one) => isSplit(p) ? p.parts.map(x => `${x.mode} ${whole(x.amount)}${refOf(x) ? ` (Ref ${refOf(x, full)})` : ''}`).join(' · ') : (p?.mode || '') + (one && refOf(p) ? ` (Ref ${refOf(p, full)})` : '');
+export const refText = p => isSplit(p) ? p.parts.filter(x => refOf(x)).map(x => `${x.mode}: ${refOf(x, true)}`).join(', ') : refOf(p || {}, true);
+export const when = x => fdate(x.date) + (x.time ? ', ' + clock(x.time) : '');
+export const clock = t => { const h = +t.slice(0, 2); return `${h % 12 || 12}:${t.slice(3, 5)} ${h < 12 ? 'am' : 'pm'}`; };
+const accName = a => a === 'cash' ? 'Cash' : get('banks', a)?.label || '';
+// The fields that a payment keeps about its mode. total: the parts must add up to it.
+export const how = (p, total) => {
+  const L = (p.parts || []).map(x => ({ mode: x.mode, amount: x.amount, account: x.account, accountName: accName(x.account), ref: x.ref || '', ...(x.chq ? { chq: x.chq } : {}) })), time = p.time ? { time: p.time } : {};
+  if (L.length < 2) return { mode: p.mode, ref: p.ref || '', account: p.account, accountName: accName(p.account), ...(p.chq ? { chq: p.chq } : {}), ...time };
+  if (L.some(x => !(x.amount > 0)) || sum(L, x => x.amount) !== total) throw new Note('The parts of the payment do not add up to the total amount.');
+  return { mode: [...new Set(L.map(x => x.mode))].join(' + '), ref: '', account: L[0].account, accountName: [...new Set(L.map(x => x.accountName))].join(', '), parts: L, ...time };
+};
+// For a change: old parts, cheque date and time must be emptied when they are not used any more.
+const howNew = (p, total) => ({ parts: [], chq: '', time: '', ...how(p, total) });
+const ent = () => ({ ent: { at: Date.now(), by: S.me?.name || '' } });
+// What changed, for the history.
+const changes = (a, b) => { const t = [['date', x => x.date], ['time', x => x.time ? clock(x.time) : ''], ['amount', x => x.amount], ['tds', x => x.tds || 0], ['mode', x => modeText(x, true, true)], ['accountName', x => x.accountName], ['notes', x => x.notes || ''], ['set', x => (x.allocs || []).map(i => `${i.no} ${whole(i.amt)}`).join(', ')]], n = { ...a, ...b }; return t.map(([k, f]) => ({ k, a: String(f(a) ?? ''), b: String(f(n) ?? '') })).filter(c => c.a !== c.b); };
+const day = d => { if (!d) throw new Note('Enter the date.'); if (d > today()) throw new Note('The date cannot be in the future.'); };
+
 // ---------- money received ----------
 export const advLeft = p => p.status === 'final' && p.kind === 'in' ? (p.adv || 0) - (p.advUsed || 0) : 0;
+const advTax = (adv, p) => { const intra = p.advPos === profile().state, taxable = mulDiv(adv, 10000, 10000 + p.advGst), half = intra ? Math.floor((adv - taxable) / 2) : 0; return { advPos: p.advPos, advGst: p.advGst, advFor: p.advFor || '', advTax: intra ? { taxable: adv - half * 2, cgst: half, sgst: half, igst: 0 } : { taxable, cgst: 0, sgst: 0, igst: adv - taxable }, intra }; };
 export const receive = p => {
-  const id = uid(), c = get('clients', p.clientId), acc = p.account === 'cash' ? 'Cash' : get('banks', p.account)?.label || '';
+  const id = uid(), c = get('clients', p.clientId), H = how(p, p.amount);
   return tx(async t => {
     if (!c) throw new Note('Select a client.'); if (p.date > today()) throw new Note('The date cannot be in the future.');
     const credit = p.amount + (p.tds || 0), allocs = []; let used = 0;
@@ -171,11 +198,10 @@ export const receive = p => {
     }
     if (credit <= 0) throw new Note('Enter the amount received.'); if (used > credit) throw new Note('More has been set against invoices than was received.');
     const adv = credit - used; if (adv && (!p.advPos || p.advGst == null)) throw new Note('Enter the place of supply and GST rate for the advance.');
-    const seq = await t.next('receipt', 'payments', id), no = docNo('receipt', seq, settings()), intra = p.advPos === profile().state;
-    const taxable = adv ? mulDiv(adv, 10000, 10000 + p.advGst) : 0, half = intra ? Math.floor((adv - taxable) / 2) : 0;
+    const seq = await t.next('receipt', 'payments', id), no = docNo('receipt', seq, settings());
     t.set('payments', {
-      id, status: 'final', kind: 'in', seq, no, date: p.date, clientId: c.id, client: partySnap(c), co: coSnap(), amount: p.amount, tds: p.tds || 0, mode: p.mode, ref: p.ref || '', account: p.account, accountName: acc, notes: p.notes || '', allocs, adv, advUsed: 0, applied: [],
-      ...(adv ? { advPos: p.advPos, advGst: p.advGst, advFor: p.advFor || '', advTax: intra ? { taxable: adv - half * 2, cgst: half, sgst: half, igst: 0 } : { taxable, cgst: 0, sgst: 0, igst: adv - taxable }, intra } : {})
+      id, status: 'final', kind: 'in', seq, no, date: p.date, clientId: c.id, client: partySnap(c), co: coSnap(), amount: p.amount, tds: p.tds || 0, ...H, notes: p.notes || '', allocs, adv, advUsed: 0, applied: [], ...ent(),
+      ...(adv ? advTax(adv, p) : {})
     });
     t.log('Received', 'payments', id, `${no} · ${rs(p.amount)}${p.tds ? ' + TDS ' + rs(p.tds) : ''} · ${c.name}`); return { id, no };
   });
@@ -187,28 +213,63 @@ export const applyAdvance = (payId, allocs, date) => tx(async t => {
   t.patch('payments', payId, { applied: [...p.applied, ...add], advUsed: p.advUsed + used }); t.log('Advance adjusted', 'payments', payId, `${p.no} · ${rs(used)} · ${add.map(a => a.no).join(', ')}`);
 });
 export const refund = r => {
-  const id = uid();
+  const id = uid(), H = how(r, r.amount);
   return tx(async t => {
     if (r.date > today()) throw new Note('The date cannot be in the future.'); if (!(r.amount > 0)) throw new Note('Enter the refund amount.');
     let c, src;
     if (r.pay) { const p = await t.get('payments', r.pay); if (r.amount > advLeft(p)) throw new Note(`Only ${rs(advLeft(p))} can be refunded.`); c = p.client; src = { pay: p.id, no: p.no }; t.patch('payments', p.id, { advUsed: p.advUsed + r.amount, applied: [...p.applied, { refund: id, no: 'Refund', amt: r.amount, date: r.date }] }); }
     else { const i = await t.get('invoices', r.inv), over = -balance(i); if (r.amount > over) throw new Note(`Only ${rs(Math.max(0, over))} can be refunded.`); c = i.client; src = { inv: i.id, no: i.no }; t.patch('invoices', i.id, { paid: i.paid - r.amount }); }
     const seq = await t.next('receipt', 'payments', id), no = docNo('receipt', seq, settings());
-    t.set('payments', { id, status: 'final', kind: 'refund', seq, no, date: r.date, clientId: c.id, client: c, co: coSnap(), amount: r.amount, tds: 0, mode: r.mode, ref: r.ref || '', account: r.account, accountName: r.account === 'cash' ? 'Cash' : get('banks', r.account)?.label || '', notes: r.notes || '', src, allocs: [], adv: 0, advUsed: 0, applied: [] });
+    t.set('payments', { id, status: 'final', kind: 'refund', seq, no, date: r.date, clientId: c.id, client: c, co: coSnap(), amount: r.amount, tds: 0, ...H, notes: r.notes || '', src, allocs: [], adv: 0, advUsed: 0, applied: [], ...ent() });
     t.log('Refunded', 'payments', id, `${no} · ${rs(r.amount)} · ${c.name}`); return { id, no };
   });
 };
-export const reversePayment = (id, reason) => tx(async t => {
-  const p = await t.get('payments', id); if (p?.status !== 'final') throw new Note('This entry is already reversed.');
+// Takes a payment back out of the invoices and advances.
+const undo = async (t, p) => {
   if (p.kind === 'refund') {
-    if (p.src.pay) { const a = await t.get('payments', p.src.pay); t.patch('payments', a.id, { advUsed: a.advUsed - p.amount, applied: a.applied.filter(x => x.refund !== id) }); }
+    if (p.src.pay) { const a = await t.get('payments', p.src.pay); t.patch('payments', a.id, { advUsed: a.advUsed - p.amount, applied: a.applied.filter(x => x.refund !== p.id) }); }
     else { const i = await t.get('invoices', p.src.inv); t.patch('invoices', i.id, { paid: i.paid + p.amount }); }
   } else {
-    if (p.applied.some(a => a.refund)) throw new Note('Part of this payment was refunded. Reverse the refund first.');
-    const by = {}; [...p.allocs, ...p.applied].forEach(a => by[a.inv] = (by[a.inv] || 0) + a.amt);
-    for (const [k, amt] of Object.entries(by)) { const i = await t.get('invoices', k); if (i.paid - amt < 0) throw new Note(`A refund is recorded against ${i.no}. Reverse the refund first.`); t.patch('invoices', k, { paid: i.paid - amt }); }
+    if (p.applied.some(a => a.refund)) throw new Note('Part of this payment was refunded. Delete or reverse the refund first.');
+    for (const [k, amt] of Object.entries(setAgainst(p))) { const i = await t.get('invoices', k); if (i.paid - amt < 0) throw new Note(`A refund is recorded against ${i.no}. Delete or reverse the refund first.`); t.patch('invoices', k, { paid: i.paid - amt }); }
   }
+};
+const setAgainst = p => { const by = {}; [...p.allocs, ...p.applied].forEach(a => by[a.inv] = (by[a.inv] || 0) + a.amt); return by; };
+export const reversePayment = (id, reason) => tx(async t => {
+  const p = await t.get('payments', id); if (p?.status !== 'final') throw new Note('This entry is already reversed.'); await undo(t, p);
   t.patch('payments', id, { status: 'cancelled', cancel: { date: today(), reason } }); t.log('Reversed', 'payments', id, `${p.no}: ${reason}`);
+});
+// Corrects a payment. The number stays, and the invoice balances follow. v: amount, tds, date, time, mode or parts, notes, allocs, and the details of an advance.
+export const editPayment = (id, v) => tx(async t => {
+  const p = await t.get('payments', id); if (p?.status !== 'final') throw new Note('This payment was reversed or deleted, so it cannot be changed.'); day(v.date); let n = { date: v.date, amount: v.amount, notes: v.notes || '', ...howNew(v, v.amount) };
+  if (p.kind === 'refund') {
+    if (!(v.amount > 0)) throw new Note('Enter the refund amount.');
+    if (p.src.pay) { const a = await t.get('payments', p.src.pay), max = advLeft(a) + p.amount; if (v.amount > max) throw new Note(`Only ${rs(max)} can be refunded.`); t.patch('payments', a.id, { advUsed: a.advUsed - p.amount + v.amount, applied: a.applied.map(x => x.refund === id ? { ...x, amt: v.amount, date: v.date } : x) }); }
+    else { const i = await t.get('invoices', p.src.inv), max = p.amount - balance(i); if (v.amount > max) throw new Note(`Only ${rs(Math.max(0, max))} can be refunded.`); t.patch('invoices', i.id, { paid: i.paid + p.amount - v.amount }); }
+  } else {
+    const credit = v.amount + (v.tds || 0), allocs = [], was = {}; let used = 0; if (credit <= 0) throw new Note('Enter the amount received.'); p.allocs.forEach(a => was[a.inv] = (was[a.inv] || 0) + a.amt);
+    for (const k of new Set([...Object.keys(was), ...v.allocs.filter(a => a.amt > 0).map(a => a.inv)])) {
+      const a = v.allocs.find(x => x.inv === k)?.amt || 0, o = was[k] || 0, i = await t.get('invoices', k), no = i?.no || p.allocs.find(x => x.inv === k)?.no || 'an invoice';
+      if (a !== o) { if (!i || i.clientId !== p.clientId || (a > o && a > balance(i) + o)) throw new Note(`The amount for ${no} is more than its balance. Please check it again.`); if (i.paid - o + a < 0) throw new Note(`A refund is recorded against ${no}. Delete or reverse the refund first.`); t.patch('invoices', k, { paid: i.paid - o + a }); }
+      if (a) { allocs.push({ inv: k, no, date: i?.date || p.allocs.find(x => x.inv === k)?.date || '', amt: a }); used += a; }
+    }
+    if (used > credit) throw new Note('More has been set against invoices than was received.'); const adv = credit - used, gone = p.advUsed || 0;
+    if (adv < gone) throw new Note(`${rs(gone)} of this payment was already used or refunded as an advance, so at least ${rs(gone)} must stay as an advance.`); if (adv && (!v.advPos || v.advGst == null)) throw new Note('Enter the place of supply and GST rate for the advance.');
+    n = { ...n, tds: v.tds || 0, allocs, adv, ...(adv ? advTax(adv, v) : {}) };
+  }
+  const c = changes(p, n); t.patch('payments', id, n); t.log('Changed', 'payments', id, `${p.no}${n.amount !== p.amount ? ` · ${rs(p.amount)} → ${rs(n.amount)}` : ''}`, c);
+});
+const gone = why => ({ gone: Date.now(), goneBy: S.me?.name || '', goneWhy: why || '' }), back = { gone: '', goneBy: '', goneWhy: '' };
+export const deletePayment = (id, why) => tx(async t => { const p = await t.get('payments', id); if (!p || p.gone) throw new Note('This payment is deleted already.'); if (p.status === 'final') await undo(t, p); t.patch('payments', id, { ...gone(why), ...(p.status === 'final' ? { status: 'deleted' } : {}) }); t.log('Deleted', 'payments', id, `${p.no}, ${p.client.name}, ${rs(p.amount)}${why ? ': ' + why : ''}`); });
+export const restorePayment = id => tx(async t => {
+  const p = await t.get('payments', id); if (!p?.gone) throw new Note('This payment is not deleted.');
+  if (p.status === 'deleted') {
+    if (p.kind === 'refund') {
+      if (p.src.pay) { const a = await t.get('payments', p.src.pay); if (p.amount > advLeft(a)) throw new Note(`This refund cannot be restored, because ${p.src.no} has no advance left for it.`); t.patch('payments', a.id, { advUsed: a.advUsed + p.amount, applied: [...a.applied, { refund: id, no: 'Refund', amt: p.amount, date: p.date }] }); }
+      else { const i = await t.get('invoices', p.src.inv); if (i?.status !== 'final' || p.amount > -balance(i)) throw new Note(`This refund cannot be restored, because ${p.src.no} has no extra amount to refund now.`); t.patch('invoices', i.id, { paid: i.paid - p.amount }); }
+    } else for (const [k, amt] of Object.entries(setAgainst(p))) { const i = await t.get('invoices', k); if (i?.status !== 'final' || amt > balance(i)) throw new Note(`This payment cannot be restored, because ${i?.no || 'its invoice'} was paid or changed in another way since then. Please record the payment again.`); t.patch('invoices', k, { paid: (i.paid || 0) + amt }); }
+  }
+  t.patch('payments', id, { ...back, ...(p.status === 'deleted' ? { status: 'final' } : {}) }); t.log('Restored', 'payments', id, `${p.no}, ${p.client.name}`);
 });
 
 // ---------- purchases ----------
@@ -231,10 +292,17 @@ export const finalisePurchase = d => {
 export const owed = p => p.status === 'final' ? p.t.total - (p.paid || 0) : 0;
 export const payVendor = (pid, v) => tx(async t => {
   const p = await t.get('purchases', pid), n = v.amount + (v.tds || 0), id = uid(); if (n <= 0) throw new Note('Enter the amount paid.'); if (n > owed(p)) throw new Note(`Only ${rs(owed(p))} is due on this bill.`); if (v.date > today()) throw new Note('The date cannot be in the future.');
-  t.set('vpays', { id, status: 'final', pid, no: p.no, billNo: p.billNo, vendorId: p.vendorId, vendorName: p.vendor.name, date: v.date, amount: v.amount, tds: v.tds || 0, mode: v.mode, ref: v.ref || '', account: v.account, accountName: v.account === 'cash' ? 'Cash' : get('banks', v.account)?.label || '', notes: v.notes || '' });
+  t.set('vpays', { id, status: 'final', pid, no: p.no, billNo: p.billNo, vendorId: p.vendorId, vendorName: p.vendor.name, date: v.date, amount: v.amount, tds: v.tds || 0, ...how(v, v.amount), notes: v.notes || '', ...ent() });
   t.patch('purchases', pid, { paid: (p.paid || 0) + n }); t.log('Paid', 'purchases', pid, `${p.no} · ${rs(n)}`);
 });
 export const reverseVpay = (id, reason) => tx(async t => { const v = await t.get('vpays', id); if (v?.status !== 'final') throw new Note('This entry is already reversed.'); const p = await t.get('purchases', v.pid); t.patch('purchases', p.id, { paid: p.paid - v.amount - v.tds }); t.patch('vpays', id, { status: 'cancelled', cancel: { date: today(), reason } }); t.log('Payment reversed', 'purchases', p.id, `${p.no}: ${reason}`); });
+export const editVpay = (id, v) => tx(async t => {
+  const p = await t.get('vpays', id); if (p?.status !== 'final') throw new Note('This payment was reversed or deleted, so it cannot be changed.'); day(v.date); const b = await t.get('purchases', p.pid), was = p.amount + (p.tds || 0), now = v.amount + (v.tds || 0); if (now <= 0) throw new Note('Enter the amount paid.'); if (now > owed(b) + was) throw new Note(`Only ${rs(owed(b) + was)} is due on this bill.`);
+  const n = { date: v.date, amount: v.amount, tds: v.tds || 0, notes: v.notes || '', ...howNew(v, v.amount) }; if (now !== was) t.patch('purchases', b.id, { paid: b.paid - was + now }); t.patch('vpays', id, n); t.log('Payment changed', 'purchases', b.id, `${b.no}${now !== was ? ` · ${rs(was)} → ${rs(now)}` : ''}`, changes(p, n));
+});
+export const deleteVpay = (id, why) => tx(async t => { const v = await t.get('vpays', id); if (!v || v.gone) throw new Note('This payment is deleted already.'); if (v.status === 'final') { const b = await t.get('purchases', v.pid); t.patch('purchases', b.id, { paid: b.paid - v.amount - (v.tds || 0) }); } t.patch('vpays', id, { ...gone(why), ...(v.status === 'final' ? { status: 'deleted' } : {}) }); t.log('Payment deleted', 'purchases', v.pid, `${v.no} · ${rs(v.amount)}${why ? ': ' + why : ''}`); });
+export const restoreVpay = id => tx(async t => { const v = await t.get('vpays', id); if (!v?.gone) throw new Note('This payment is not deleted.'); if (v.status === 'deleted') { const b = await t.get('purchases', v.pid), n = v.amount + (v.tds || 0); if (b?.status !== 'final' || n > owed(b)) throw new Note(`This payment cannot be restored, because the bill ${v.billNo} was paid or cancelled since then. Please record the payment again.`); t.patch('purchases', b.id, { paid: (b.paid || 0) + n }); } t.patch('vpays', id, { ...back, ...(v.status === 'deleted' ? { status: 'final' } : {}) }); t.log('Payment restored', 'purchases', v.pid, v.no); });
+export const delRow = gone, undelRow = back, payChanges = changes, payEnt = ent, payNew = howNew;
 export const cancelPurchase = (id, reason) => tx(async t => { const p = await t.get('purchases', id); if (p?.status !== 'final') throw new Note('This bill is already cancelled.'); if (p.paid) throw new Note('A payment is recorded for this bill. Reverse the payment first.'); t.patch('purchases', id, { status: 'cancelled', cancel: { date: today(), reason } }); t.log('Cancelled', 'purchases', id, `${p.no}: ${reason}`); });
 
 // ---------- status words ----------
@@ -250,7 +318,7 @@ export const ledger = clientId => {
   const rows = [], push = (date, type, no, debit, credit, link, k) => rows.push({ date, type, no, debit, credit, link, k });
   all('invoices').filter(i => i.clientId === clientId && i.status === 'final').forEach(i => push(i.date, 'Invoice', i.no, i.t.total, 0, '#/invoice/' + i.id, 0));
   all('credits').filter(c => c.clientId === clientId && c.status === 'final').forEach(c => push(c.date, 'Credit note', c.no, 0, c.t.total, '#/credit/' + c.id, 1));
-  all('payments').filter(p => p.clientId === clientId && p.status === 'final').forEach(p => { if (p.kind === 'refund') push(p.date, 'Refund', p.no, p.amount, 0, '#/payment/' + p.id, 2); else { if (p.amount) push(p.date, 'Payment', p.no, 0, p.amount, '#/payment/' + p.id, 2); if (p.tds) push(p.date, 'TDS deducted', p.no, 0, p.tds, '#/payment/' + p.id, 3); } });
+  all('payments').filter(p => p.clientId === clientId && p.status === 'final').forEach(p => { if (p.kind === 'refund') push(p.date, isSplit(p) ? 'Refund: ' + modeText(p) : 'Refund', p.no, p.amount, 0, '#/payment/' + p.id, 2); else { if (p.amount) push(p.date, isSplit(p) ? 'Payment: ' + modeText(p) : 'Payment', p.no, 0, p.amount, '#/payment/' + p.id, 2); if (p.tds) push(p.date, 'TDS deducted', p.no, 0, p.tds, '#/payment/' + p.id, 3); } });
   rows.sort((a, b) => a.date.localeCompare(b.date) || a.k - b.k || a.no.localeCompare(b.no)); let bal = 0; rows.forEach(r => r.bal = bal += r.debit - r.credit); return rows;
 };
 export { sum, SERIES, STATES };

@@ -4,6 +4,7 @@ import { all, live, get, put, can, may, isOwner, settings, profile, history, Not
 import { pin, tryPin } from './device.js';
 import { slides } from './insight.js';
 import { hintRows } from './touch.js';
+import { monthDash } from './month.js';
 import { opt, art, perBox, perRange, inPer, sorted, SORTS, dropBox, dataView, perCard } from './views.js';
 export { perCard, opt };
 import { stateOpts, stateName, gstinError, panError, uid, bpsStr, rs, today, stamp, STATES, fdate, VERT } from './core.js';
@@ -27,7 +28,7 @@ export const listPage = (root, o) => {
   let dv = null, shownL = [];
   const tools = () => { const n = $('[data-per]', root); if (n) n.innerHTML = h`${per ? perBox(m) : ''}${sorts ? dropBox('sort', sorts, m.sort || sorts[0][0], 'Sort') : ''}`.s; };
   const draw = () => {
-    if (m.view === 'dash') { const n = $('[data-dv]', root); if (!dv) dv = dataView(n, { key: o.key, items: o.dashItems || o.items, by: o.dash, amt: o.amt, date: o.date, row: o.row, period: 'fy', note: o.dashNote }); else dv(); return; }
+    if (m.view === 'dash') { const n = $('[data-dv]', root), mon = o.month && opt('month'); n.className = mon ? 'm3d' : 'card dv'; if (!dv && mon) dv = monthDash(n, o.month); else if (!dv) dv = dataView(n, { key: o.key, items: o.dashItems || o.items, by: o.dash, amt: o.amt, date: o.date, row: o.row, period: 'fy', note: o.dashNote }); else dv(); return; }
     const w = m.q.toLowerCase().split(/\s+/).filter(Boolean), chip = o.chips?.find(c => c[0] === m.f), base = o.items(), R = per ? perRange(m.p, m.from, m.to) : null;
     let r = base.filter(x => (!chip || chip[2](x)) && inPer(R, R && o.date(x)) && (!w.length || (t => w.every(y => t.includes(y)))(o.find(x).toLowerCase()))); if (sorts && m.sort) r = o.sorter ? o.sorter(r, m.sort) : sorted(r, m.sort, o); if (m.sel) r = r.filter(o.bulk.test); shownL = r;
     const sum = $('[data-sum]', root); if (sum) sum.innerHTML = (base.length && r.length && (o.amt || m.p) ? h`<b>${r.length}</b> ${r.length === 1 ? 'entry' : 'entries'}${o.amt && o.date ? h` · <b>${short2(r.reduce((n, x) => n + (o.amt(x) || 0), 0))}</b>` : ''}` : h``).s;
@@ -56,7 +57,7 @@ export const byName = (a, b) => (a.name || '').localeCompare(b.name || '');
 export const needReason = (title, text, ok = 'Confirm') => ask({ title, text, ok, danger: true, cancel: 'Go back', fields: [{ k: 'reason', l: 'Reason', req: true, w: 2, max: 200 }, ...(pin() ? [{ k: 'p', l: 'Your PIN', t: 'password', num: true, req: true, max: 6 }] : [])], check: v => pin() ? tryPin(v.p) : '' }).then(v => v && v.reason);
 export const accounts = () => [...live('banks').map(b => [b.id, b.label]), ['cash', 'Cash']];
 export const defAccount = () => (live('banks').find(b => b.def) || live('banks')[0])?.id || 'cash';
-export const payFields = () => [{ k: 'date', l: 'Date', t: 'date', req: true, v: today() }, { k: 'mode', l: 'Payment mode', t: 'select', req: true, o: settings().modes.map(m => [m, m]) }, { k: 'account', l: 'Bank or cash account', t: 'select', req: true, blank: false, o: accounts(), v: defAccount() }, { k: 'ref', l: 'Transaction or cheque number', max: 60 }];
+export { payFields, payValues } from './pay.js';
 
 // ---------- record history ----------
 A.history = async el => {
@@ -64,7 +65,7 @@ A.history = async el => {
   const rows = await history(col, id).catch(() => null); if (!s.el.isConnected) return;
   $('.sb', s.el).innerHTML = (rows === null ? h`<p class="none">History needs internet. Please try again when you are online.</p>` : rows.length ? h`<ol class="hist">${rows.map(auditRow)}</ol>` : h`<p class="none">No history is available.</p>`).s;
 };
-const LABEL = { name: 'Name', contact: 'Contact person', phone: 'Phone', email: 'Email', addr1: 'Address line 1', addr2: 'Address line 2', city: 'City', pin: 'PIN code', state: 'State', gstin: 'GSTIN', pan: 'PAN', rate: 'Rate', gst: 'GST rate', sac: 'SAC code', unit: 'Unit', desc: 'Description', arch: 'Archived', role: 'Role', perms: 'Permissions', active: 'Active', label: 'Name', def: 'Default', amount: 'Amount', date: 'Date', notes: 'Notes', text: 'Text', job: 'Designation', joined: 'Joined on', left: 'Last working day', payType: 'Paid by', off: 'Weekly day off', basis: 'One day of salary', title: 'Work', due: 'Finish by', pay: 'Pay for this work', doneOn: 'Finished on', base: 'Salary', ot: 'Overtime', bonus: 'Bonus or allowance', cut: 'Cut for absence', pf: 'PF', esi: 'ESI', pt: 'Professional tax', tds: 'TDS', other: 'Other deduction', net: 'Net salary' };
+const LABEL = { name: 'Name', contact: 'Contact person', phone: 'Phone', email: 'Email', addr1: 'Address line 1', addr2: 'Address line 2', city: 'City', pin: 'PIN code', state: 'State', gstin: 'GSTIN', pan: 'PAN', rate: 'Rate', gst: 'GST rate', sac: 'SAC code', unit: 'Unit', desc: 'Description', arch: 'Archived', role: 'Role', perms: 'Permissions', active: 'Active', label: 'Name', def: 'Default', amount: 'Amount', date: 'Date', notes: 'Notes', text: 'Text', job: 'Designation', joined: 'Joined on', left: 'Last working day', payType: 'Paid by', off: 'Weekly day off', basis: 'One day of salary', title: 'Work', due: 'Finish by', pay: 'Pay for this work', doneOn: 'Finished on', base: 'Salary', ot: 'Overtime', bonus: 'Bonus or allowance', cut: 'Cut for absence', pf: 'PF', esi: 'ESI', pt: 'Professional tax', tds: 'TDS', other: 'Other deduction', net: 'Net salary', mode: 'Payment mode', ref: 'Reference', time: 'Time', accountName: 'Account', set: 'Set against', cat: 'Category', payee: 'Paid to' };
 const CASH = ['rate', 'amount', 'pay', 'base', 'ot', 'bonus', 'cut', 'pf', 'esi', 'pt', 'tds', 'other', 'net'];
 const val = (k, v) => v === '' ? 'blank' : v === 'true' ? 'Yes' : v === 'false' ? 'No' : k === 'state' ? stateName(v) || v : CASH.includes(k) && /^-?\d+$/.test(v) ? rs(+v) : k === 'gst' ? bpsStr(+v) + '%' : v;
 export const auditRow = a => h`<li><b>${a.act}</b> ${a.txt}<small>${stamp(a.at)}${a.byName ? ' · ' + a.byName : ''}</small>${a.chg?.length && a.act !== 'Added' ? h`<ul>${a.chg.filter(c => LABEL[c.k]).map(c => h`<li>${LABEL[c.k]}: ${c.b === 'changed' ? 'changed' : h`${val(c.k, c.a)} → ${val(c.k, c.b)}`}</li>`)}</ul>` : ''}</li>`;
@@ -118,9 +119,11 @@ export const archive = async (col, x, on) => { await put(col, { ...x, arch: on }
 A.archive = el => { const [c, id] = el.dataset.id.split(':'); return archive(c, get(c, id), !get(c, id).arch); };
 // ---------- delete and restore ----------
 // A deleted record is hidden everywhere, keeps the name, time and reason, and can be restored from Deleted items. Only an owner can delete it forever there.
-export const KIND = { clients: ['Client', 'master'], services: ['Service', 'master'], screens: ['Screen', 'master'], vendors: ['Vendor', 'purchases'], purchases: ['Draft vendor bill', 'purchases'], quotes: ['Quotation', 'quotes'], invoices: ['Draft invoice', 'invoices'], expenses: ['Expense', 'expenses'], banks: ['Bank account', 'settings'], terms: ['Terms', 'settings'], members: ['User', ''], staff: ['Staff', ''], swork: ['Staff work', ''], sslips: ['Salary', ''] };
+export const KIND = { clients: ['Client', 'master'], services: ['Service', 'master'], screens: ['Screen', 'master'], vendors: ['Vendor', 'purchases'], purchases: ['Draft vendor bill', 'purchases'], quotes: ['Quotation', 'quotes'], invoices: ['Draft invoice', 'invoices'], expenses: ['Expense', 'expenses'], banks: ['Bank account', 'settings'], terms: ['Terms', 'settings'], members: ['User', ''], staff: ['Staff', ''], swork: ['Staff work', ''], sslips: ['Salary', ''], payments: ['Payment', 'payments'], vpays: ['Vendor payment', 'purchases'], spays: ['Staff payment', ''] };
+// Payments change invoices or bills too, so they bring their own steps: { del(id, why), restore(id) }.
+export const PAYDEL = {};
 export const canDel = col => may('del') && (KIND[col][1] ? can(KIND[col][1], 2) : isOwner());
-export const nameOf = (col, x) => col === 'expenses' ? [x.cat, x.payee].filter(Boolean).join(', ') + `, ${rs(x.amount)}` : col === 'sslips' ? `${x.person?.name || 'Staff'}, ${x.month}` : ['quotes', 'invoices', 'purchases'].includes(col) ? [x.no || x.billNo || 'Draft', x.client?.name || get('clients', x.clientId)?.name || get('vendors', x.vendorId)?.name].filter(Boolean).join(', ') : x.name || x.label || x.title || '';
+export const nameOf = (col, x) => col === 'payments' ? `${x.no}, ${x.client?.name || ''}, ${rs(x.amount)}` : col === 'vpays' ? `${x.vendorName || 'Vendor'}, bill ${x.billNo || ''}, ${rs(x.amount)}` : col === 'spays' ? `${x.no}, ${x.person?.name || 'Staff'}, ${rs(x.amount)}` : col === 'expenses' ? [x.cat, x.payee].filter(Boolean).join(', ') + `, ${rs(x.amount)}` : col === 'sslips' ? `${x.person?.name || 'Staff'}, ${x.month}` : ['quotes', 'invoices', 'purchases'].includes(col) ? [x.no || x.billNo || 'Draft', x.client?.name || get('clients', x.clientId)?.name || get('vendors', x.vendorId)?.name].filter(Boolean).join(', ') : x.name || x.label || x.title || '';
 const why = (col, x) => {
   const used = (cols, key) => cols.some(c => all(c).some(d => d[key] === x.id));
   if (col === 'clients' && used(['quotes', 'invoices', 'payments', 'credits'], 'clientId')) return 'This client has quotations, invoices or payments. Archive the client instead, so that those records stay complete.';
@@ -130,18 +133,20 @@ const why = (col, x) => {
   if (col === 'expenses' && x.status !== 'final') return 'A cancelled expense stays in the records.';
   if (col === 'members' && x.id === S.uid) return 'You cannot delete your own account.';
   if (col === 'staff' && (used(['spays', 'sslips'], 'staffId'))) return 'This person has salary or payments. Use "Mark as left" instead, so that those records stay complete.';
-  if (col === 'swork' && all('spays').some(p => p.status === 'final' && p.workId === x.id)) return 'A payment was made for this work. Reverse the payment first.';
+  if (col === 'swork' && all('spays').some(p => p.status === 'final' && p.workId === x.id)) return 'A payment was made for this work. Delete the payment first.';
   return '';
 };
-export const restore = async (col, id) => { const x = get(col, id); await put(col, { ...x, gone: '', goneBy: '', goneWhy: '', ...(x.status === 'deleted' ? { status: ['quotes', 'invoices', 'purchases'].includes(col) ? 'draft' : 'final' } : {}) }, 'Restored', nameOf(col, x)); toast(`${nameOf(col, x)} restored.${col === 'members' ? ' To let this person sign in again, open Users and give access.' : ''}`); };
+export const restore = async (col, id) => { const x = get(col, id); if (PAYDEL[col]) { await PAYDEL[col].restore(id); toast(`${nameOf(col, x)} restored.`); return; } await put(col, { ...x, gone: '', goneBy: '', goneWhy: '', ...(x.status === 'deleted' ? { status: ['quotes', 'invoices', 'purchases'].includes(col) ? 'draft' : 'final' } : {}) }, 'Restored', nameOf(col, x)); toast(`${nameOf(col, x)} restored.${col === 'members' ? ' To let this person sign in again, open Users and give access.' : ''}`); };
 A.del = async el => {
   const [col, id] = el.dataset.id.split(':'), x = get(col, id), stop = why(col, x), name = nameOf(col, x);
   if (stop) { await ask({ title: 'This cannot be deleted', text: stop, ok: 'OK', cancel: false }); return; }
-  const r = await ask({ title: 'Delete this record?', text: h`<p><b>${KIND[col][0]}: ${name}</b></p><p>${col === 'members' ? 'The access of this person ends at once. ' : ''}It moves to Deleted items with your name and the time, and can be restored from there.</p>`, ok: 'Delete', danger: true, fields: [{ k: 'why', l: 'Reason (optional)', w: 2, max: 200 }] }); if (!r) return;
+  const r = await ask({ title: 'Delete this record?', text: h`<p><b>${KIND[col][0]}: ${name}</b></p><p>${col === 'members' ? 'The access of this person ends at once. ' : ''}${PAYDEL[col] && x.status !== 'cancelled' ? PAYDEL[col].note + ' ' : ''}It moves to Deleted items with your name and the time, and can be restored from there.</p>`, ok: 'Delete', danger: true, fields: [{ k: 'why', l: 'Reason (optional)', w: 2, max: 200 }] }); if (!r) return;
+  if (PAYDEL[col]) { await PAYDEL[col].del(id, r.why); if (location.hash.includes(id)) await go(PAYDEL[col].page || '#/home'); toast(`${name} deleted.`, { undo: () => restore(col, id) }); return; }
   await put(col, { ...x, gone: Date.now(), goneBy: S.me.name, goneWhy: r.why, ...(x.status === 'draft' ? { status: 'deleted' } : {}), ...(col === 'members' ? { active: false } : {}) }, 'Deleted', name + (r.why ? ': ' + r.why : ''));
   if (x.status === 'draft') ls.set(`draft-${col}-${id}`, null); if (location.hash.includes(id)) await go({ clients: '#/clients', vendors: '#/vendors', quotes: '#/quotes', invoices: '#/invoices', purchases: '#/purchases', expenses: '#/expenses', staff: '#/staff' }[col] || '#/home');
   toast(`${name} deleted.`, { undo: () => restore(col, id) });
 };
+export const canEditPay = area => (area ? can(area, 2) : isOwner()) && may('cancel');
 export const delBtn = (col, id) => canDel(col) ? btn('Delete', 'del', { icon: 'trash-2', id: col + ':' + id }) : '';
 export const delItem = col => canDel(col) ? [['del', 'Delete', 'trash-2', 'Moves to Deleted items and can be restored']] : [];
 // One button for the less used actions of a record.

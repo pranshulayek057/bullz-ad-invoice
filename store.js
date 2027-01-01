@@ -97,7 +97,7 @@ const txWrap = async (reader, fn) => {
       const c = await t.get('counters', series); if (!c) throw new Note('Document numbers are not set yet. Open Settings > Document numbers first.');
       buf.push({ col: 'counters', id: series, data: stampMeta({ last: c.last + 1, used: true, doc: id, col }) }); return c.last + 1;
     },
-    log: (act, col, ref, txt) => buf.push(auditOp(act, col, ref, txt))
+    log: (act, col, ref, txt, chg) => buf.push(auditOp(act, col, ref, txt, chg))
   };
   const result = await fn(t); return { result, buf };
 };

@@ -1,8 +1,10 @@
 // PDF designs (A4) and sharing. Every PDF is drawn from the frozen copy saved with the document.
+import { docOpts, setDocOpt, markOf, markPic } from './stamp.js';
+import { isSplit, modeText, refOf, refText, when } from './ops.js';
 import { inr, rs, words, fdate, milliStr, bpsStr, stateName, sgstLabel, balance, today, phoneDigits, VERT, paiseStr } from './core.js';
 import { S, settings, profile, loadFile } from './store.js';
 import { validTill } from './ops.js';
-import { h, sheet, $, run, toast, download, field, btn, icon } from './ui.js';
+import { h, sheet, $, $$, raw, run, toast, download, field, btn, icon } from './ui.js';
 // Three designs and the colour chosen in Settings > PDF design. Only the look changes: the content always comes from the saved document.
 export const DESIGNS = [['classic', 'Classic', 'Black table heads with a coloured total'], ['modern', 'Modern', 'A coloured band at the top and soft rows'], ['minimal', 'Minimal', 'White page with thin lines']];
 export const COLOURS = ['#D95700', '#1F5BB5', '#0F7A55', '#8A2BB0', '#B3261E', '#0B6E7C', '#333333'];
@@ -55,8 +57,12 @@ const shell = async (co, title, sub, content, o = {}) => {
   await need(JSON.stringify(def.content) + contact + co.name);
   return def;
 };
+// Signature and mark of the document that is drawn now.
+let OP = { sign: true, pic: null };
+const prep = async (type, d, o) => { const q = { ...docOpts(type, d), ...o }, m = q.mark && markOf(type, d); OP = { sign: q.sign, pic: m ? await markPic(m).catch(() => null) : null }; };
+const markRow = (a = 'right', m = [0, 7, 0, 0]) => OP.pic ? [{ image: OP.pic.url, width: 52 * OP.pic.r, alignment: a, margin: m }] : [];
 const sign = async (co, notes = '', terms = '') => {
-  const im = await loadFile(co.signId).catch(() => null), left = [...block('Notes', notes), ...block('Terms and conditions', terms)], n = (notes || '').length + (terms || '').length, lines = `${notes || ''}\n${terms || ''}`.split('\n').length, beside = n < 900 && lines < 16;
+  const im = OP.sign && await loadFile(co.signId).catch(() => null), left = [...block('Notes', notes), ...block('Terms and conditions', terms)], n = (notes || '').length + (terms || '').length, lines = `${notes || ''}\n${terms || ''}`.split('\n').length, beside = n < 900 && lines < 16;
   const box = { width: 190, alignment: 'center', margin: [0, 10, 0, 0], stack: [tx('For ' + co.name, { bold: true, fontSize: 9 }), im ? { image: im, fit: [130, 46], alignment: 'center', margin: [0, 5, 0, 3] } : { text: ' ', margin: [0, 32, 0, 0] }, tx(co.signName || 'Authorised signatory', { fontSize: 9 }), ...(co.signName ? [tx(co.signRole || 'Authorised signatory', { fontSize: 8, color: GR })] : [])] };
   return [...(beside ? [] : left), { unbreakable: true, columnGap: 20, columns: [{ width: '*', stack: beside && left.length ? left : [''] }, box] }];
 };
@@ -98,6 +104,8 @@ const proofPage = async i => {
   const one = im.length === 1, rows = []; for (let n = 0; n < im.length; n += one ? 1 : 2) rows.push({ unbreakable: true, columnGap: 14, margin: [0, 0, 0, 14], columns: im.slice(n, n + (one ? 1 : 2)).map(u => ({ width: '*', image: u, fit: one ? [523, 620] : [254, 300], alignment: 'center' })) });
   return [{ text: 'Proof photos', pageBreak: 'before', color: OR, bold: true, fontSize: 13, margin: [0, 4, 0, 2] }, { text: `Invoice ${i.no || 'draft'}, ${i.client.name}`.replace(/[^\u0000-\u024f₹]/g, ''), color: GR, margin: [0, 0, 0, 12] }, ...rows];
 };
+// How a payment was made, when it has several parts.
+const splitTable = L => { const r = L.some(x => refOf(x)); return { margin: [0, 12, 0, 0], table: { headerRows: 1, widths: ['*', ...(r ? ['*'] : []), '*', 100], body: [[head('Payment mode', 'left'), ...(r ? [head('Reference', 'left')] : []), head('Account', 'left'), head('Amount (₹)')], ...L.map(x => [cell(x.mode), ...(r ? [cell(refOf(x, true) || '-')] : []), cell(x.accountName || '-'), cell(inr(x.amount), { alignment: 'right' })])] }, layout: grid }; };
 const makers = {
   async quote(q, o = {}) {
     const pro = o.proforma, vt = validTill(q);
@@ -115,7 +123,7 @@ const makers = {
       { columns: [{ width: '*', ...party('BILL TO', i.client) }, { width: 215, ...kv([['Invoice no.', i.no || 'Draft'], ['Invoice date', fdate(i.date)], ['Due date', fdate(i.due)], ['Place of supply', stateName(i.pos)], ['Quotation', i.quoteNo ? `${i.quoteNo}, ${fdate(i.quoteDate)}` : ''], ['PO / release order', [i.po, fdate(i.poDate)].filter(Boolean).join(', ')], ['Reverse charge', i.rcm ? 'Yes' : 'No']]) }], columnGap: 20 },
       ...(irn ? [{ margin: [0, 8, 0, 0], columnGap: 12, columns: [{ width: '*', stack: [{ text: 'E-invoice', color: OR, bold: true, fontSize: 8 }, { text: 'IRN: ' + irn.irn.replace(/(.{32})/g, '$1 '), fontSize: 8 }, { text: `Ack. no.: ${irn.ack || '-'}     Ack. date: ${fdate(irn.date) || '-'}`, fontSize: 8 }] }, ...(irn.qr ? [{ width: 'auto', qr: irn.qr, fit: 96, eccLevel: 'L' }] : [])] }] : []),
       ...(i.subject ? [{ text: ['Subject: ', ...[].concat(T(i.subject)).map(x => typeof x === 'string' ? { text: x, bold: true } : { ...x, bold: true })], margin: [0, 9, 0, 0] }] : []), { text: '', margin: [0, 9, 0, 0] }, itemTable(i),
-      { unbreakable: true, margin: [0, 10, 0, 0], columnGap: 20, columns: [{ width: '*', stack: [{ text: 'Amount in words', color: OR, bold: true, fontSize: 8 }, { text: words(i.t.total), fontSize: 9 }, ...(i.rcm ? [{ text: `GST of ₹ ${inr(i.t.tax)} is payable by the recipient under reverse charge.`, fontSize: 8.5, margin: [0, 4, 0, 0] }] : []), ...(qd ? [{ text: `Quoted amount ₹ ${inr(qd.total)} (${qd.no}).  Additional discount ₹ ${inr(qd.disc)}.  Final amount ₹ ${inr(i.t.total)}.`, fontSize: 8.5, margin: [0, 5, 0, 0] }] : []), { columnGap: 10, columns: [{ width: '*', stack: [bankBox(i.bank) || ''] }, ...(uri ? [{ width: 76, stack: [{ qr: uri, fit: 72, eccLevel: 'M', margin: [0, 8, 0, 2] }, { text: 'Scan to pay by UPI', fontSize: 6.8, color: GR }] }] : [])] }] }, { width: 215, ...totalBox(i, extra) }] },
+      { unbreakable: true, margin: [0, 10, 0, 0], columnGap: 20, columns: [{ width: '*', stack: [{ text: 'Amount in words', color: OR, bold: true, fontSize: 8 }, { text: words(i.t.total), fontSize: 9 }, ...(i.rcm ? [{ text: `GST of ₹ ${inr(i.t.tax)} is payable by the recipient under reverse charge.`, fontSize: 8.5, margin: [0, 4, 0, 0] }] : []), ...(qd ? [{ text: `Quoted amount ₹ ${inr(qd.total)} (${qd.no}).  Additional discount ₹ ${inr(qd.disc)}.  Final amount ₹ ${inr(i.t.total)}.`, fontSize: 8.5, margin: [0, 5, 0, 0] }] : []), { columnGap: 10, columns: [{ width: '*', stack: [bankBox(i.bank) || ''] }, ...(uri ? [{ width: 76, stack: [{ qr: uri, fit: 72, eccLevel: 'M', margin: [0, 8, 0, 2] }, { text: 'Scan to pay by UPI', fontSize: 6.8, color: GR }] }] : [])] }] }, { width: 215, stack: [totalBox(i, extra), ...markRow()] }] },
       { ...taxTable(i), unbreakable: i.groups.length < 15 }, ...await sign(i.co, i.notes, i.terms), ...greet(i), ...await proofPage(i)], { no: i.no, mark: i.status === 'draft' ? 'DRAFT' : i.status === 'cancelled' ? 'CANCELLED' : '' });
   },
   async credit(c) {
@@ -128,9 +136,9 @@ const makers = {
   async receipt(p) {
     const ref = p.kind === 'refund', adv = p.adv > 0, title = ref ? 'REFUND VOUCHER' : adv ? 'RECEIPT VOUCHER' : 'PAYMENT RECEIPT', r = (v, b) => cell(inr(v), { alignment: 'right', bold: !!b });
     return shell(p.co, title, '', [
-      { columns: [{ width: '*', ...party(ref ? 'REFUNDED TO' : 'RECEIVED FROM', p.client) }, { width: 215, ...kv([[ref ? 'Voucher no.' : 'Receipt no.', p.no], ['Date', fdate(p.date)], ['Mode', p.mode], ['Reference', p.ref], ['Account', p.accountName], ['Against', p.src?.no], ...(adv ? [['Place of supply', stateName(p.advPos)], ['Reverse charge', 'No']] : [])]) }], columnGap: 20 },
+      { columns: [{ width: '*', ...party(ref ? 'REFUNDED TO' : 'RECEIVED FROM', p.client) }, { width: 215, ...kv([[ref ? 'Voucher no.' : 'Receipt no.', p.no], ['Date', when(p)], ['Mode', isSplit(p) ? 'Split payment' : p.mode], ['Reference', isSplit(p) ? '' : refText(p)], ['Account', isSplit(p) ? '' : p.accountName], ['Against', p.src?.no], ...(adv ? [['Place of supply', stateName(p.advPos)], ['Reverse charge', 'No']] : [])]) }], columnGap: 20 },
       { margin: [0, 14, 0, 0], table: { widths: ['*'], body: [[{ columns: [{ text: ref ? 'Amount refunded' : 'Amount received', color: '#fff', fontSize: 10, margin: [0, 4, 0, 0] }, { text: '₹ ' + inr(p.amount), color: '#fff', bold: true, fontSize: 17, alignment: 'right' }] }]] }, layout: { hLineWidth: () => 0, vLineWidth: () => 0, fillColor: () => BK, paddingLeft: () => 12, paddingRight: () => 12, paddingTop: () => 8, paddingBottom: () => 8 } },
-      { text: words(p.amount), margin: [0, 6, 0, 0], color: GR }, ...(p.tds ? [{ text: `Tax deducted at source (TDS) by the client: ₹ ${inr(p.tds)}. Total credited to the account: ₹ ${inr(p.amount + p.tds)}.`, margin: [0, 6, 0, 0] }] : []),
+      { columns: [{ width: '*', text: words(p.amount), margin: [0, 6, 0, 0], color: GR }, ...(OP.pic ? [{ width: 'auto', stack: markRow() }] : [])], columnGap: 12 }, ...(isSplit(p) ? [splitTable(p.parts)] : []), ...(p.tds ? [{ text: `Tax deducted at source (TDS) by the client: ₹ ${inr(p.tds)}. Total credited to the account: ₹ ${inr(p.amount + p.tds)}.`, margin: [0, 6, 0, 0] }] : []),
       ...(p.allocs.length ? [{ margin: [0, 12, 0, 0], table: { headerRows: 1, widths: ['*', 100, 110], body: [[head('Set against invoice', 'left'), head('Invoice date'), head('Amount (₹)')], ...p.allocs.map(a => [cell(a.no), cell(fdate(a.date), { alignment: 'right' }), r(a.amt)])] }, layout: grid }] : []),
       ...(adv ? [{ margin: [0, 12, 0, 0], table: { headerRows: 1, widths: ['*', 45, 80, 80, 80], body: [[head('Advance received for', 'left'), head('GST'), head('Taxable (₹)'), head('Tax (₹)'), head('Total (₹)')], [tx(p.advFor || 'Advertising services'), cell(bpsStr(p.advGst) + '%', { alignment: 'right' }), r(p.advTax.taxable), r(p.advTax.cgst + p.advTax.sgst + p.advTax.igst), r(p.adv, 1)]] }, layout: grid }, { text: p.intra ? `Tax: CGST ₹ ${inr(p.advTax.cgst)} and ${sgstLabel(p.advPos)} ₹ ${inr(p.advTax.sgst)}` : `Tax: IGST ₹ ${inr(p.advTax.igst)}`, fontSize: 8.5, margin: [0, 4, 0, 0], color: GR }] : []), ...await sign(p.co, p.notes)], { no: p.no, mark: p.status === 'cancelled' ? 'REVERSED' : '' });
   },
@@ -143,19 +151,19 @@ const makers = {
 };
 // Staff receipt or salary slip, from the same list of facts that draws the picture.
 export const staffPdf = async s => {
-  setLook();
+  setLook(); OP = { sign: s.signOn !== false, pic: s.stamp && s.markOn !== false ? await markPic(s.stamp).catch(() => null) : null };
   const def = await shell(s.co, s.title, s.sub, [
-    { columns: [{ width: '*', stack: [{ text: s.toLabel, color: OR, bold: true, fontSize: 8, margin: [0, 0, 0, 2] }, tx(s.to.name, { bold: true, fontSize: 12 }), ...(s.to.job ? [tx(s.to.job)] : []), ...(s.to.phone ? [tx('Phone: ' + s.to.phone)] : [])] }, { width: 250, ...kv(s.kv) }], columnGap: 20 },
+    { columns: [{ width: '*', stack: [{ text: s.toLabel, color: OR, bold: true, fontSize: 8, margin: [0, 0, 0, 2] }, tx(s.to.name, { bold: true, fontSize: 12 }), ...(s.to.job ? [tx(s.to.job)] : []), ...(s.to.phone ? [tx('Phone: ' + s.to.phone)] : [])] }, { width: 250, stack: [kv(s.kv), ...(s.qr ? [{ qr: upiUri(s.qr, s.qr.name, s.qr.amt, s.qr.no), fit: 84, eccLevel: 'M', alignment: 'right', margin: [0, 8, 0, 2] }, { text: 'Scan to pay by UPI', fontSize: 6.8, color: GR, alignment: 'right' }] : [])] }], columnGap: 20 },
     ...(s.lines ? [{ margin: [0, 14, 0, 0], table: { headerRows: 1, widths: ['*', 130], body: [[head('Details', 'left'), head('Amount (₹)')], ...s.lines.map(([k, v]) => [tx(k), cell(v, { alignment: 'right' })])] }, layout: grid }] : []),
     { margin: [0, 14, 0, 0], table: { widths: ['*'], body: [[{ columns: [{ text: s.big[0], color: '#fff', fontSize: 10, margin: [0, 4, 0, 0] }, { text: '₹ ' + inr(s.big[1]), color: '#fff', bold: true, fontSize: 17, alignment: 'right' }] }]] }, layout: { hLineWidth: () => 0, vLineWidth: () => 0, fillColor: () => BK, paddingLeft: () => 12, paddingRight: () => 12, paddingTop: () => 8, paddingBottom: () => 8 } },
-    { text: words(s.big[1]), margin: [0, 6, 0, 0], color: GR }, ...s.more.map(([k, v]) => ({ text: [{ text: k + ': ', color: GR }, { text: v, bold: true }], margin: [0, 5, 0, 0] })), ...await sign(s.co, s.notes),
-    { width: 190, margin: [0, 34, 0, 0], stack: [{ canvas: [{ type: 'line', x1: 0, y1: 0, x2: 190, y2: 0, lineWidth: .6, lineColor: GR }] }, { text: s.sign, fontSize: 8.5, color: GR, margin: [0, 3, 0, 0] }] }], { no: s.no, mark: s.mark });
+    { columns: [{ width: '*', text: words(s.big[1]), margin: [0, 6, 0, 0], color: GR }, ...(OP.pic ? [{ width: 'auto', stack: markRow() }] : [])], columnGap: 12 }, ...(s.parts?.length > 1 ? [splitTable(s.parts)] : []), ...s.more.map(([k, v]) => ({ text: [{ text: k + ': ', color: GR }, { text: v, bold: true }], margin: [0, 5, 0, 0] })), ...await sign(s.co, s.notes),
+    ...(s.sign ? [{ width: 190, margin: [0, 34, 0, 0], stack: [{ canvas: [{ type: 'line', x1: 0, y1: 0, x2: 190, y2: 0, lineWidth: .6, lineColor: GR }] }, { text: s.sign, fontSize: 8.5, color: GR, margin: [0, 3, 0, 0] }] }] : [])], { no: s.no, mark: s.mark });
   return lib.createPdf(def).getBlob();
 };
-export const makePdf = async (type, d, look, colour) => { setLook(look, colour); const def = await makers[type](d); return lib.createPdf(def).getBlob(); };
+export const makePdf = async (type, d, look, colour, o) => { setLook(look, colour); await prep(type, d, o); const def = await makers[type](d); return lib.createPdf(def).getBlob(); };
 // Several documents in one PDF.
 export const mergePdf = async (type, list) => {
-  setLook(); const defs = []; for (const d of list) defs.push(await makers[type](d)); const all = defs[0];
+  setLook(); const defs = []; for (const d of list) { await prep(type, d); defs.push(await makers[type](d)); } const all = defs[0];
   return lib.createPdf({ ...all, info: { title: 'Invoices' }, footer: (p, n) => ({ margin: [36, 10, 36, 0], text: `Page ${p} of ${n}`, alignment: 'right', fontSize: 7.5, color: GR }), content: defs.flatMap((x, i) => i ? [{ text: '', pageBreak: 'before' }, ...x.content] : x.content) }).getBlob();
 };
 // Lists for the accountant and the reports.
@@ -169,29 +177,34 @@ export const tablesPdf = async ({ title, sub, tables }) => {
 };
 export const pdfName = (type, d) => (({ quote: 'Quotation', proforma: 'Proforma', invoice: 'Invoice', credit: 'Credit-Note', receipt: d.kind === 'refund' ? 'Refund' : 'Receipt', statement: 'Statement' })[type] + '-' + (d.no || d.client?.name || 'Draft')).replace(/[^\p{L}\p{M}\d._-]+/gu, '-') + (S.mode === 'demo' ? '-SAMPLE' : '') + '.pdf';
 const phone = () => matchMedia('(pointer:coarse)').matches;
-export const viewPdf = async (type, d) => showPdf(await makePdf(type, d), pdfName(type, d));
+export const viewPdf = async (type, d) => showPdf(await makePdf(type, d), pdfName(type, d), false, docSwitch(type, d));
 // Shows a PDF with Print and Download on a PC. A phone saves it, or opens its own share menu.
-export const showPdf = async (b, name, print) => {
+export const showPdf = async (b, name, print, sw) => {
   if (phone() || !navigator.pdfViewerEnabled) {
     if (print && navigator.canShare) { const f = new File([b], name, { type: 'application/pdf' }); if (navigator.canShare({ files: [f] })) { const s = sheet({ title: 'Ready to print', size: 'small', body: h`<p class="lead">Open the PDF in your printer app from the share menu, or save it and print it from there.</p><div class="stackb">${btn('Share to print', '', { kind: 'main', icon: 'printer' })}${btn('Save PDF', '', { icon: 'download' })}</div>` }), [x, y] = s.el.querySelectorAll('.stackb button'); x.onclick = () => run(x, async () => { await navigator.share({ files: [f] }); s.close(); }); y.onclick = () => { download(b, name); s.close(); }; return; } }
     download(b, name); toast('PDF saved: ' + name); return;
   }
-  const u = URL.createObjectURL(b); const s = sheet({ title: name, size: 'full', body: h`<iframe class="pdf" src="${u}" title="PDF preview"></iframe>`, foot: h`<button type="button" class="btn" data-pr>${icon('printer')}<span>Print</span></button><button type="button" class="btn main" data-dl>${icon('download')}<span>Download</span></button>`, onClose: () => URL.revokeObjectURL(u) });
-  $('[data-dl]', s.el).onclick = () => download(b, name); const fr = $('iframe', s.el), go = () => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch { toast('Use the print button inside the preview.'); } }; $('[data-pr]', s.el).onclick = go; if (print) fr.addEventListener('load', () => setTimeout(go, 500), { once: true });
+  let u = URL.createObjectURL(b); const s = sheet({ title: name, size: 'full', body: h`<iframe class="pdf" src="${u}" title="PDF preview"></iframe>`, foot: h`${sw ? sw.html : ''}<button type="button" class="btn" data-pr>${icon('printer')}<span>Print</span></button><button type="button" class="btn main" data-dl>${icon('download')}<span>Download</span></button>`, onClose: () => URL.revokeObjectURL(u) });
+  sw?.on(s.el, async blob => { b = blob; URL.revokeObjectURL(u); u = URL.createObjectURL(b); $('iframe', s.el).src = u; }); $('[data-dl]', s.el).onclick = () => download(b, name); const fr = $('iframe', s.el), go = () => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch { toast('Use the print button inside the preview.'); } }; $('[data-pr]', s.el).onclick = go; if (print) fr.addEventListener('load', () => setTimeout(go, 500), { once: true });
 };
 export const fill = (key, d, more = {}) => {
   const c = d.client || {}, v = { client: c.contact || c.name, number: d.no || '', date: fdate(d.date), amount: rs(d.t?.total ?? d.amount ?? 0), balance: rs(d.balance ?? (d.t && d.status === 'final' && d.paid != null ? balance(d) : 0)), due: fdate(d.due), company: d.co?.name || profile().name, upi: '', ...more };
   return settings().msg[key].replace(/\{(\w+)\}/g, (m, k) => v[k] ?? m).replace(/\n{2,}/g, '\n').trim();
 };
+// Two switches for one document: signature and mark. Remembered for that document on this device.
+const docSwitch = (type, d) => {
+  const m = markOf(type, d), sg = !!d.co?.signId && ['quote', 'proforma', 'invoice', 'credit', 'receipt'].includes(type) && d.status !== 'draft'; if (!m && !sg || !d.id) return null; const o = docOpts(type, d), one = (k, l) => h`<label class="dsw"><input type="checkbox" role="switch" class="sw" data-dop="${k}" ${o[k] ? raw('checked') : ''}><span>${l}</span></label>`;
+  return { html: h`<span class="dsws">${sg ? one('sign', 'Signature') : ''}${m ? one('mark', m[0] + ' mark') : ''}</span>`, on: (el, then) => $$('[data-dop]', el).forEach(n => { n.onchange = () => run(n, async () => { setDocOpt(d, n.dataset.dop, n.checked); await then(await makePdf(type, d)); }); }) };
+};
 // Share window: the PDF is prepared first, so that the phone's share menu opens straight from the tap.
 export const share = async (type, d, key, onSent) => {
-  const text = fill(key, d, key === 'reminder' && upiLink(d) ? { upi: 'Pay by UPI: ' + upiLink(d) } : {}), num = phoneDigits(d.client?.phone), mob = phone() && !!navigator.canShare;
-  const s = sheet({ title: key === 'reminder' ? 'Payment reminder' : 'Share', body: h`<form class="form">${field({ k: 'msg', l: 'Message', t: 'area', rows: 7 }, text)}</form><p class="hint" data-st>Preparing the PDF…</p><div class="stackb"></div>${num ? '' : h`<p class="hint">No phone number is saved for this client. WhatsApp will ask you to choose the contact.</p>`}` });
+  const text = fill(key, d, key === 'reminder' && upiLink(d) ? { upi: 'Pay by UPI: ' + upiLink(d) } : {}), num = phoneDigits(d.client?.phone), mob = phone() && !!navigator.canShare, sw = docSwitch(type, d);
+  const s = sheet({ title: key === 'reminder' ? 'Payment reminder' : 'Share', body: h`<form class="form">${field({ k: 'msg', l: 'Message', t: 'area', rows: 7 }, text)}</form>${sw ? sw.html : ''}<p class="hint" data-st>Preparing the PDF…</p><div class="stackb"></div>${num ? '' : h`<p class="hint">No phone number is saved for this client. WhatsApp will ask you to choose the contact.</p>`}` });
   const box = $('.stackb', s.el), msg = () => $('textarea', s.el).value, wa = () => `https://wa.me/${num}?text=${encodeURIComponent(msg())}`;
-  const blob = await makePdf(type, d).catch(e => { console.error(e); return null; }); if (!s.el.isConnected) return;
-  const name = pdfName(type, d), f = blob && new File([blob], name, { type: 'application/pdf' }), canFile = mob && f && navigator.canShare({ files: [f] });
+  let blob = await makePdf(type, d).catch(e => { console.error(e); return null; }); if (!s.el.isConnected) return;
+  const name = pdfName(type, d); let f = blob && new File([blob], name, { type: 'application/pdf' }), canFile = mob && f && navigator.canShare({ files: [f] });
   $('[data-st]', s.el).textContent = !blob ? 'The PDF could not be prepared. Connect to the internet once and try again.' : canFile ? 'The PDF is ready. Choose WhatsApp or any other app in the share menu.' : 'WhatsApp will open with the message ready. Attach the downloaded PDF there and press send.';
-  if (!blob) return;
+  if (!blob) return; sw?.on(s.el, async b => { blob = b; f = new File([b], name, { type: 'application/pdf' }); });
   box.innerHTML = h`${canFile ? btn('Share PDF', '', { kind: 'main', icon: 'share-2' }) : btn('Download PDF and open WhatsApp', '', { kind: 'main', icon: 'message-circle' })}${canFile || key === 'reminder' ? btn('Send message only on WhatsApp', '', { icon: 'message-circle' }) : ''}${btn('Email', '', { icon: 'mail' })}${btn('Download PDF', '', { icon: 'download' })}`.s;
   const B = [...box.children], by = t => B.find(b => b.textContent.includes(t)), done = () => { onSent?.(); };
   by('Share PDF') && (by('Share PDF').onclick = ev => run(ev.currentTarget, async () => { await navigator.share({ files: [f], text: msg(), title: name }); done(); s.close(); }));
