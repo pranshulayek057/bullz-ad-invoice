@@ -24,7 +24,7 @@ const wish = (f, t, done) => {
   document.body.append(el); $('#app').inert = true; $('button', el).onclick = shut; addEventListener('keydown', key); setTimeout(() => $('button', el).focus(), 60);
 };
 const news = done => {
-  const s = sheet({ title: 'What is new', size: 'news', onClose: () => { markNews(); done(); }, head: h`<span class="nh"><span class="nb">${icon('sparkles')}</span><span><h2>What is new</h2><small>Version ${self.APP_VERSION}</small></span></span>`, body: h`<ul class="nl">${self.APP_CHANGES.slice(0, 5).map(([ic, t, d], i) => h`<li style="--i:${i}"><span class="ti k-${['quotes', 'payments', 'clients', 'purchases', 'services'][i]}">${icon(ic)}</span><span><b>${t}</b><small>${d}</small></span></li>`)}</ul>`, foot: h`<p class="nthx"><i aria-hidden="true">❤️</i> Thank you for using this app. Made with care by <b>Pranshu Layek</b> <i aria-hidden="true">❤️</i></p><button type="button" class="btn main" data-close>Close</button>` });
+  const s = sheet({ title: 'What is new', size: 'news', onClose: () => { markNews(); done(); }, head: h`<span class="nh"><span class="nb">${icon('sparkles')}</span><span><h2>What is new</h2><small>Version ${self.APP_VERSION}</small></span></span>`, body: h`<ul class="nl">${self.APP_CHANGES.slice(0, 5).map(([ic, t, d], i) => h`<li style="--i:${i}"><span class="ti k-${['quotes', 'payments', 'clients', 'purchases', 'services'][i]}">${icon(ic)}</span><span><b>${t}</b><small>${d}</small></span></li>`)}</ul>`, foot: h`<p class="nthx"><i aria-hidden="true">❤️</i> Thank you for using this app. Made with care by <span style="white-space:nowrap"><b>Pranshu Layek</b> <i aria-hidden="true">❤️</i></span></p><button type="button" class="btn main" data-close>Close</button>` });
   return s;
 };
 const lockHint = done => {

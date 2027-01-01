@@ -1,4 +1,4 @@
-# Bullz Ad Invoice v1.10.0
+# Bullz Ad Invoice v1.10.1
 
 Quotations, tax invoices, credit notes, payments, purchases, expenses, reports and staff records for Bullz Ad. It works in the browser on phone and PC, and can be installed as an app on both.
 
@@ -211,6 +211,10 @@ If `firestore.rules` changed in a release, publish the new rules in Firebase **b
 ## Monthly invoices
 
 A draft is made on the chosen day when an owner, or a person who may make invoices and change settings, opens the app. There is no server that works while the app is closed. Nothing is sent by itself.
+
+## What's new in 1.10.1
+
+- Larger menu buttons on a PC. They fit the height of the screen by themselves. The database rules did not change.
 
 ## What's new in 1.10.0
 
